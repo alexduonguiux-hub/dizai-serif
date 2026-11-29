@@ -508,11 +508,11 @@ def build_weight(O, w, thin_t):
     def mkK(D):
         d=drop_collinear(straighten_outer(O['K-'+w],(0.0,700.0))[0]); stR=spans(d,200)[0][1]
         d=remap(d,_sp_k(D,700,340,409,refX),keep=lambda p:p[0]<=stR+1)[0]
-        d=set_inner(d,PX,(0.0,700.0))[0]; return GD.smooth_nodes_a(no_hook(d,(0.0,700.0),lambda f:f['T'][1]<1)[0])
+        return GD.smooth_nodes_a(set_inner(d,PX,(0.0,700.0))[0])   # chân chéo dày có móc trong (designer 29/11 "thêm móc trong cho nét dày k và K")
     def mkk(D):
         d=drop_collinear(straighten_outer(merge_cc(O['k-'+w],(0.0,535.0)),(0.0,535.0))[0]); stR=spans(d,150)[0][1]
         d=remap(d,_sp_k(D,535,300,326,refx),keep=lambda p:p[0]<=stR+1)[0]
-        d=set_inner(d,Px,(0.0,535.0))[0]; return GD.smooth_nodes_a(no_hook(d,(0.0,535.0),lambda f:f['T'][1]<1)[0])
+        return GD.smooth_nodes_a(set_inner(d,Px,(0.0,535.0))[0])
     for ch,mk,tgt in (('K',mkK,(lambda a,b:(b-a)+DW)(*ink(O['K-'+w]))),('k',mkk,K_RATIO*(xb-xa))):
         D=30.0
         for _ in range(6):
