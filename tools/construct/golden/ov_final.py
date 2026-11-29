@@ -42,7 +42,7 @@ print('G89b chân loe bản vẽ +20 %:', g88.apply_g89b(O, GD.FL_UP), 'glyph·w
 print('G90 chân loe nét mảnh hoa:', g88.apply_g90(O, GD.TW, 154.0*GD.FL_UP, 168.0*GD.FL_UP), 'cung loe')
 # G92 tổng bề ngang chân nét mảnh chữ hoa (A K M N V W Y + có dấu) = chân nét mảnh X (150.6 / 172.8) — designer: "độ rộng tính bằng tổng bề ngang"
 print('G92 tổng bề ngang chân nét mảnh hoa:', g88.apply_g92(O, GD.TW, 150.6, 172.8), 'chân')
-# G91 R bỏ chân loe nét xéo
-print('G91 R bỏ loe chân chéo:', g88.apply_g91(O), 'weight')
+# G91 R chân chéo: loe ngoài thẳng, móc trong = móc nét dày X
+print('G91 R chân chéo móc trong theo X:', g88.apply_g91(O, GD.TW), 'weight')
 json.dump(O, open(p, 'w'))
 print('G78 guide overshoot sau ghép:', n, 'glyph·weight')

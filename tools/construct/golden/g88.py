@@ -669,11 +669,20 @@ def apply_g90(O, TW, Hr, Hb):
 
 # ---------- G91 R: bỏ chân loe nét xéo (designer 29/11 "Bỏ chân loe nét xéo R luôn") — loe ngoài + móc trong chân chéo → nhát cắt thẳng ----------
 G91_CH = 'R'
-def apply_g91(O):
+def apply_g91(O, TW):
+    """R: loe ngoài chân chéo → thẳng; móc trong = móc nét dày X (designer 29/11 "nét xéo dày của R nên có móc trong như X")"""
     n=0
     for key in list(O):
-        if key.rsplit('-',1)[0] in G91_CH:
-            d=straighten_outer(O[key],(0.0,))[0]; O[key]=drop_collinear(no_hook(d,(0.0,),lambda f:f['T'][1]<1)[0]); n+=1
+        ch,w=key.rsplit('-',1)
+        if ch not in G91_CH: continue
+        d=straighten_outer(O[key],(0.0,))[0]
+        if w in ('Regular','Bold'): P=_lai(HOOK_REF[w]['X'],LAI_X,LAI_X)
+        else:
+            t=TW[w]; P={}
+            for nm in ('thin','thick'):
+                a,b=_lai(HOOK_REF['Regular']['X'],LAI_X,LAI_X)[nm],_lai(HOOK_REF['Bold']['X'],LAI_X,LAI_X)[nm]
+                P[nm]={k_:a[k_]+(b[k_]-a[k_])*t for k_ in a}
+        O[key]=GD.smooth_nodes_a(set_inner(d,P,(0.0,))[0]); n+=1
     return n
 
 # ---------- G92 độ xoè chân loe nét mảnh chữ hoa = X (designer 29/11 "kiểm tra kích thước độ xoè của chân loe nét mỏng") ----------
