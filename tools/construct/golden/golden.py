@@ -4051,6 +4051,25 @@ def set_inner_sides(d, Q, top):
         n+=1
     return fmt(cs),n
 
+def w_fold(d, top=535.0):
+    """G85b w: bỏ đoạn "gấp" ở mép phải đầu nét giữa (designer 29/11 ảnh 84): chéo đậm → bẻ ngắn ra ngoài → đỉnh
+    ⇒ mép chéo đậm chạy thẳng tới đỉnh (bỏ nút bẻ)"""
+    cs = parse(d); n = 0
+    for c in cs:
+        idx = [j for j, (k, _) in enumerate(c) if k in 'LC']; segs = [c[j] for j in idx]; m = len(segs)
+        st = [c[0][1][0]] + [ps[-1] for _, ps in segs[:-1]]
+        for i in range(m - 1):
+            (k1, a), (k2, b) = segs[i], segs[i + 1]
+            if k1 != 'L' or k2 != 'L': continue
+            o, B, T = st[i], a[0], b[0]
+            if abs(T[1] - top) > 0.6 or not (top - 40 < B[1] < top - 1) or o[1] > B[1] - 150: continue
+            a1 = math.atan2(B[1] - o[1], B[0] - o[0]); a2 = math.atan2(T[1] - B[1], T[0] - B[0])
+            if abs((a2 - a1 + math.pi) % (2*math.pi) - math.pi) < math.radians(8): continue
+            x = o[0] + (B[0] - o[0])*(top - o[1])/(B[1] - o[1])
+            T[0] = x                                                  # mũi về đúng đường chéo kéo dài
+            del c[idx[i]]; n += 1; break
+    return fmt(cs), n
+
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
     smooth = []                                                   # nút liền tiếp tuyến (< 2°) có một phía là đoạn thẳng: nắn lại tay nắm sau khi dời

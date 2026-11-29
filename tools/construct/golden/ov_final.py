@@ -27,7 +27,7 @@ if 'w-Regular' in O and 'v-Regular' in O:
     rr = {}
     for w in ('Regular', 'Bold'):
         d_ = GD.v_outer(O[f'v-{w}'], O[f'w-{w}'], 1.0, 535.0) or O[f'w-{w}']
-        rr[w] = GD.set_inner_sides(d_, GD.side_inner_params(O[f'v-{w}'], 535.0), 535.0)[0]
+        rr[w] = GD.w_fold(GD.set_inner_sides(d_, GD.side_inner_params(O[f'v-{w}'], 535.0), 535.0)[0])[0]
     if GD.horn_compat(rr['Regular'], rr['Bold']):
         for w in ('Regular', 'Bold'): O[f'w-{w}'] = rr[w]
         for w, t in GD.TW.items(): O[f'w-{w}'] = GD.lerp_d(rr['Regular'], rr['Bold'], t)
