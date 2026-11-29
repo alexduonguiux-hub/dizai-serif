@@ -1918,11 +1918,12 @@ def main():
             for w, t in TW.items(): G[f'{c}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
             ffx[c] = rr['Regular'][1] + rr['Bold'][1]
     print('G52 chân loe nét chéo nắn hết gấp:', ffx)
-    if 'C-Bold' in G:                                             # G94 C Bold nét mảnh bụng = RING_T (trước G55 Ç, G69 €)
-        G['C-Bold'] = c_ring_up(G['C-Bold'], RING_T['Bold'])
-        if horn_compat(G['C-Regular'], G['C-Bold']):
-            for w, t in TW.items(): G[f'C-{w}'] = lerp_d(G['C-Regular'], G['C-Bold'], t)
-        print('G94 C Bold nét mảnh bụng →', RING_T['Bold'])
+    for ch_ in 'CG':                                              # G94 C G Bold nét mảnh bụng = RING_T (trước G55 Ç, G69 €)
+        if f'{ch_}-Bold' not in G: continue
+        G[f'{ch_}-Bold'] = c_ring_up(G[f'{ch_}-Bold'], RING_T['Bold'])
+        if horn_compat(G[f'{ch_}-Regular'], G[f'{ch_}-Bold']):
+            for w, t in TW.items(): G[f'{ch_}-{w}'] = lerp_d(G[f'{ch_}-Regular'], G[f'{ch_}-Bold'], t)
+    print('G94 C G Bold nét mảnh bụng →', RING_T['Bold'])
     W4 = ('Regular', 'Medium', 'SemiBold', 'Bold'); g55 = []
     for acc, b_, kind_ in (('Ç', 'C', 'c'), ('ç', 'c', 'c'), ('Ø', 'O', 's'), ('ø', 'o', 's')):   # G55
         if f'{acc}-Regular' not in G or f'{b_}-Regular' not in G: continue
@@ -3836,7 +3837,7 @@ def t_flare_e(dT, dE, flat=15.0):
                 if id(p) not in seen: seen.add(id(p)); p[0] += dx
     return fmt(cs)
 
-# ---- G94 C Bold: nét mảnh bụng (đỉnh / đáy, sát đầu nét) = RING_T (designer 29/11 "sửa luôn chỗ mảnh của €" — € dựng từ C):
+# ---- G94 C G Bold: nét mảnh bụng (đỉnh / đáy, sát đầu nét) = RING_T (designer 29/11 "sửa luôn chỗ mảnh của €" — € dựng từ C):
 #      lòng (đoạn giữa hai nhát cắt đứng) co dọc quanh tâm lòng tới khi chỗ mảnh nhất = tgt
 def c_ring_up(d, tgt):
     def thin(dd):
@@ -3852,18 +3853,19 @@ def c_ring_up(d, tgt):
                     (x1, y1), (x2, y2) = Q[i][:2], Q[(i+1) % n_][:2]
                     if (x1 <= x) != (x2 <= x): ys.append(y1 + (x - x1)*(y2 - y1)/(x2 - x1))
             ys.sort()
-            for j in range(0, len(ys) - 1, 2): best = min(best, ys[j+1] - ys[j])
+            if len(ys) >= 2: best = min(best, ys[1] - ys[0], ys[-1] - ys[-2])   # chỉ cung dưới cùng / trên cùng (bỏ đầu thanh G)
         return best
     cs = parse(d); c = cs[0]; segs = [(k, ps) for k, ps in c if ps]; st = [segs[0][1][0]] + [ps[-1] for _, ps in segs[1:]]
     xR = max(p[0] for p in st)
     cut = [i for i in range(1, len(segs)) if segs[i][0] == 'L' and abs(st[i-1][0] - xR) < 0.5 and abs(segs[i][1][0][0] - xR) < 0.5]
-    if len(cut) != 2: return d
-    a, b = cut
+    if not cut: return d
+    a = cut[0]                                                    # nhát cắt trên (C) / đầu nét trên (G)
+    b = next((i for i in range(a + 1, len(segs)) if segs[i][0] == 'L'), None)   # đoạn L kế: nhát cắt dưới (C) / gai đứng (G)
+    if b is None: return d
     pts = []
-    for i in range(a, b + 1):
+    for i in range(a, b):
         for p in segs[i][1]:
             if not any(p is q for q in pts): pts.append(p)
-    pts = [p for p in pts if p is not st[a-1] and p is not segs[b][1][0]] + [st[a]]
     y0 = [p[1] for p in pts]; cy = (max(y0) + min(y0))/2
     lo, hi = 0.9, 1.0
     for _ in range(30):
