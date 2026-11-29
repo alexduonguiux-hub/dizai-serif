@@ -2151,6 +2151,15 @@ def main():
             for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
             nOV.append(ch)
     print('G76 đáy tròn −11.3:', ''.join(nOV))
+    nOVn = 0                                                      # G77 nút cực trị về guide số chẵn
+    for ch in sorted({k.rsplit('-', 1)[0] for k in G if k.endswith('-Regular')}):
+        if f'{ch}-Bold' not in G: continue
+        rr = {w: (lambda r1: (lambda r2: (r2[0], r1[1] + r2[1]))(ov_curve(r1[0], ch)))(ov_nodes(G[f'{ch}-{w}'], ch)) for w in ('Regular', 'Bold')}
+        if any(v[1] for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
+            for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w][0]
+            for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
+            nOVn += 1
+    print('G77 guide 544 / −11 / 711: chữ chỉnh', nOVn)
     nAa = []                                                      # G74 lòng móc trên a (cả chữ có dấu)
     for ch in 'aàáảãạăằắẳẵặâầấẩẫậäå':
         if f'{ch}-Regular' not in G: continue
@@ -3371,13 +3380,22 @@ def smooth_nodes_a(d,maxdeg=8.0):
                 u=(v2[0]/l2,v2[1]/l2); a[1][0],a[1][1]=N[0]-u[0]*l1,N[1]-u[1]*l1
     return fmt(cs)
 def a_bold_of(top,bowl,dS,dB):
-    ct=parse(top); seen=set()
-    for _,ps in ct[0]:
+    ct=parse(top); seen=set(); c0=ct[0]
+    ax=c0[0][1][0][0]                                            # đỉnh vai (nút M)
+    sh=[]                                                         # vai ngoài: các đoạn từ đỉnh tới khi chạm mép phải thân
+    for k,ps in c0[1:]:
+        sh.append(ps)
+        if ps[-1][0]>=399.0: break
+    sx=(399.62+dS-ax)/(399.62-ax)                                 # G75b vai Bold: giãn ngang đều quanh đỉnh (giữ phân bố độ cong — designer 29/11)
+    for ps in sh:
+        for p in ps:
+            if id(p) in seen: continue
+            seen.add(id(p)); p[0]=ax+(p[0]-ax)*sx
+    for _,ps in c0:
         for p in ps:
             if id(p) in seen: continue
             seen.add(id(p))
             if p[0]>=399.0: p[0]+=dS
-            elif p[0]>300 and p[1]>300: p[0]+=dS*(p[0]-300)/99.6
     cb=parse(bowl); c=cb[0]; seen=set()
     # mép ngoài bụng: từ L(…,~61) tới hết
     Ls=[i for i,(k,ps) in enumerate(c) if k=='L']
@@ -3398,7 +3416,7 @@ def a_new(dS=0.0, dB=0.0):
     return a_union(t, b)
 # ---- G76 đáy bụng tròn về CÙNG guide −11.3 (designer 29/11 "kiểm tra vị trí tất cả đáy nét bụng tròn đã align vào cùng 1 guide chưa"):
 #      S U Ư Š (−14.2), 3 5 9, s — contour có đáy tròn lệch > 0.6: co giãn đứng phần dưới (đáy + 100) cho đáy đúng −11.3
-OV_BOT = -11.3
+OV_BOT = -11.0                                                   # G77: guide số chẵn (designer 29/11 "không nên để lẻ")
 def ov_align(d, target=OV_BOT, H=100.0, deep=False):
     cs = parse(d); n = 0
     for c in cs:
@@ -3412,6 +3430,63 @@ def ov_align(d, target=OV_BOT, H=100.0, deep=False):
                 seen.add(id(p))
                 if p[1] < Y0: p[1] = Y0 - (Y0 - p[1])*k
         n += 1
+    return fmt(cs), n
+
+# ---- G77 guide overshoot số chẵn (designer 29/11 "align luôn các đỉnh về 544 — không nên để lẻ"): nút cực trị tiếp tuyến ngang
+#      (cả 2 tay nắm) — đỉnh x-height chữ thường [538.5, 547] → 544; đáy tròn [−16.5, −6] → −11; đỉnh chữ hoa / số 711.3 ± 0.6 → 711
+OV_TOPX, OV_TOPC = 544.0, 711.0
+def ov_nodes(d, ch):
+    cs = parse(d); n = 0
+    for c in cs:
+        segs = [(k, ps) for k, ps in c if k in 'LC']; m = len(segs)
+        for i in range(m):
+            (k1, a), (k2, b) = segs[i], segs[(i + 1) % m]
+            if k1 != 'C' or k2 != 'C': continue
+            N = a[2]; h1 = a[1]; h2 = b[0]
+            if abs(h1[1] - N[1]) > 0.6 or abs(h2[1] - N[1]) > 0.6: continue
+            y = N[1]; t = None
+            if -16.5 <= y <= -6: t = OV_BOT
+            elif ch.islower() and 538.5 <= y <= 547: t = OV_TOPX
+            elif (ch.isupper() or ch.isdigit() or ch in '?&') and abs(y - 711.3) <= 0.6: t = OV_TOPC
+            if t is None or abs(y - t) < 0.01: continue
+            dy = t - y; N[1] += dy; h1[1] += dy; h2[1] += dy; n += 1
+    return fmt(cs), n
+
+def _bez_y(q, t):
+    return (1-t)**3*q[0][1] + 3*(1-t)**2*t*q[1][1] + 3*(1-t)*t*t*q[2][1] + t**3*q[3][1]
+def ov_curve(d, ch):
+    """G77b cực trị nằm GIỮA đoạn cong (b d p q m r s …): dời nút gần cực trị nhất (+ 2 tay nắm) cho cực trị thật đúng guide, lặp ≤ 6 lần"""
+    cs = parse(d); n = 0
+    for c in cs:
+        for _ in range(6):
+            segs = [(k, ps) for k, ps in c if k in 'LC']; m = len(segs)
+            st = [c[0][1][0]] + [ps[-1] for _, ps in segs[:-1]]
+            todo = None
+            for i, (k, ps) in enumerate(segs):
+                if k != 'C': continue
+                q = [st[i]] + ps
+                ys = [_bez_y(q, j/40) for j in range(41)]
+                for j in range(1, 40):
+                    y = ys[j]
+                    mx = y >= ys[j-1] and y >= ys[j+1]; mn = y <= ys[j-1] and y <= ys[j+1]
+                    if not (mx or mn) or abs(ys[j-1] - y) + abs(ys[j+1] - y) < 1e-9: continue
+                    t = None
+                    if mn and -16.5 <= y <= -6: t = OV_BOT
+                    elif mx and ch.islower() and 538.5 <= y <= 547: t = OV_TOPX
+                    elif mx and (ch.isupper() or ch.isdigit() or ch in '?&') and abs(y - 711.3) <= 0.6: t = OV_TOPC
+                    if t is not None and abs(y - t) > 0.05: todo = (i, j/40, t - y); break
+                if todo: break
+            if not todo: break
+            i, tt, dy = todo
+            Np = ps_end = segs[i][1][2] if tt >= 0.5 else st[i]
+            # nút + 2 tay nắm kề
+            k_, ps_ = segs[i]
+            if tt >= 0.5:
+                Np = ps_[2]; hs = [ps_[1]] + ([segs[(i+1) % m][1][0]] if segs[(i+1) % m][0] == 'C' else [])
+            else:
+                Np = st[i]; hs = [ps_[0]] + ([segs[i-1][1][1]] if segs[i-1][0] == 'C' else [])
+            for p in [Np] + hs: p[1] += dy*1.0
+            n += 1
     return fmt(cs), n
 
 def hair_thin(d, r, t0=34.0):
