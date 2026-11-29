@@ -676,6 +676,19 @@ def apply_g91(O, TW):
         ch,w=key.rsplit('-',1)
         if ch not in G91_CH: continue
         d=straighten_outer(O[key],(0.0,))[0]
+        # chân chéo dày bằng chân K (designer 29/11 "độ dày nét xéo dày R … bằng K"): giãn quanh trục nét, thân + bụng đứng yên
+        tK=max(_sw(s_,150) for s_ in strokes(GD.parse(O[f'K-{w}'])) if abs(s_['b'])>0.05)
+        S0=[s_ for s_ in strokes(GD.parse(d)) if abs(s_['b'])>0.05]
+        if S0:
+            leg=max(S0,key=_sw)
+            def spec(S):
+                for s_ in S:
+                    if abs(s_['b'])<0.01: fixed(s_); continue
+                    setD(s_,0,0,700,0)
+                    if abs(s_['b']-leg['b'])<0.02: s_['r']*=tK/_sw(s_,150)
+            stR=spans(d,200)[0][1]
+            yj=max(p[1] for c_ in GD.parse(d) for _,ps in c_ for p in ps if p[1]<420 and p[0]>stR+20)   # nối chân – bụng
+            d=remap(d,spec,keep=lambda p:p[0]<=stR+1 or p[1]>yj+1)[0]
         if w in ('Regular','Bold'): P=_lai(HOOK_REF[w]['X'],LAI_X,LAI_X)
         else:
             t=TW[w]; P={}
