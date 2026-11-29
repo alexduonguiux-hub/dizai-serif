@@ -2107,7 +2107,7 @@ def main():
                 if len(bi) != 1: raise ValueError
                 body = fmt([cs_[bi[0]]]); ref = fmt([c for c in parse(G[f'y-{w}']) if min(p[1] for _, ps in c for p in ps) < -190 and max(p[1] for _, ps in c for p in ps) > 400])
                 dx_ = _yxo(body) - _yxo(ref) if ch != 'y' else 0.0
-                rr[w] = ' '.join([fmt([c]) for i, c in enumerate(cs_) if i != bi[0]] + [y_hook(body, tk, dx_)])
+                rr[w] = ' '.join([fmt([c]) for i, c in enumerate(cs_) if i != bi[0]] + [y_hook3(body, tk, dx_)])
             except Exception as e_: rr[w] = None
         if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
             for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w]
@@ -3488,6 +3488,51 @@ def ov_curve(d, ch):
             for p in [Np] + hs: p[1] += dy*1.0
             n += 1
     return fmt(cs), n
+
+# ---- G73b móc y (designer 29/11 ảnh 83: "cắt lại độ dài đuôi y", "fix bụng cong đuôi y bị lỗi nét"): mũi đuôi hạ −23.7 → −58.4 (đuôi ngắn ~35 u),
+#      góc vát 33.6 × 14.3; đáy (vát → mép ngoài chéo) và lòng (chéo → mũi) mỗi mép MỘT cung tối ưu độ cong đều — hết khuỷu chỗ lòng nối chéo
+def _y3_bez(q,t):
+    t=np.asarray(t)[:,None]; q=[np.array(p) for p in q]
+    return (1-t)**3*q[0]+3*(1-t)**2*t*q[1]+3*(1-t)*t*t*q[2]+t**3*q[3]
+def _y3_fitC(P0,d0,P3,d3,ytarget,mode):
+    from scipy.optimize import minimize
+    """1 cubic P0→P3, hướng d0 (rời P0), d3 (tới P3); tối ưu độ dài tay nắm: độ cong đều + cực trị y = ytarget (mode 'min')"""
+    d0=np.array(d0)/np.hypot(*d0); d3=np.array(d3)/np.hypot(*d3); L=math.dist(P0,P3)
+    def q_(v): return [P0,(P0[0]+d0[0]*v[0],P0[1]+d0[1]*v[0]),(P3[0]-d3[0]*v[1],P3[1]-d3[1]*v[1]),P3]
+    def cost(v):
+        if min(v)<2: return 1e9
+        q=q_(v); ks=[_kap(q,u/40) for u in range(41)]
+        if max(ks)*min(ks)<0: return 1e9
+        ys=_y3_bez(q,np.linspace(0,1,81))[:,1]
+        return float(np.sum(np.diff(ks)**2))*1e6 + (ys.min()-ytarget)**2*50 + max(abs(k) for k in ks)*1e3
+    best=None
+    for a0 in (0.3,0.5,0.7):
+        for b0 in (0.3,0.5,0.7):
+            r=minimize(cost,[L*a0,L*b0],method='Nelder-Mead',options={'maxiter':3000,'xatol':0.01,'fatol':1e-7})
+            if best is None or r.fun<best.fun: best=r
+    return q_(best.x)
+def y_hook3(d,thick,dx=0.0,XL=27.3,TIPY=-58.4,CUT=(33.6,14.3),JOY=-157.9,JIY=45.0):
+    c=parse(d)[0]; segs=[(k,[tuple(p) for p in ps]) for k,ps in c if k!='Z']
+    st=[segs[0][1][0]]+[ps[-1] for k,ps in segs[1:]]
+    oi=[i for i in range(1,len(segs)) if segs[i][0]=='L' and st[i-1][1]<-50 and segs[i][1][0][1]>100][0]
+    O0,O1=st[oi-1],segs[oi][1][0]
+    ii=[i for i in range(1,len(segs)) if segs[i][0]=='L' and segs[i][1][0][1]<-50 and st[i-1][1]>0][0]
+    I0,I1=st[ii-1],segs[ii][1][0]
+    xo=lambda y: O0[0]+(y-O0[1])*(O1[0]-O0[0])/(O1[1]-O0[1])
+    xi=lambda y: I0[0]+(y-I0[1])*(I1[0]-I0[0])/(I1[1]-I0[1])
+    u=(O1[0]-O0[0],O1[1]-O0[1]); v=(I1[0]-I0[0],I1[1]-I0[1])
+    XL=XL+dx
+    tip=(XL,TIPY); l0=(XL,Y_DESC+CUT[1]+4.5); ce=(XL+CUT[0],l0[1]-CUT[1])
+    Jo=(xo(JOY),JOY)
+    qo=_y3_fitC(ce,(CUT[0],-CUT[1]),Jo,u,Y_DESC,'min')                    # đáy: góc vát → mép ngoài chéo, đáy = Y_DESC
+    lowy=Y_DESC+thick; Ji=(xi(lowy+JIY),lowy+JIY)
+    vn=(-v[0],-v[1]) if v[1]>0 else v                                 # hướng xuống
+    qi=_y3_fitC(Ji,vn,tip,(-0.57,0.82),lowy,'min')                       # lòng: chéo → mũi, đáy lòng = Y_DESC+thick
+    f=lambda *p:' '.join('%.2f %.2f'%tuple(q) for q in p)
+    s=f"M{f(tip)}L{f(l0)}L{f(ce)}C{f(qo[1],qo[2],qo[3])}"
+    s+=''.join(k+' '.join('%.2f %.2f'%p for p in ps) for k,ps in segs[oi:ii])
+    s+=f"L{f(Ji)}C{f(qi[1],qi[2],qi[3])}Z"
+    return s
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
