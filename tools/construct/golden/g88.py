@@ -992,7 +992,8 @@ def _t_at_y(P,y):
 def a_x2(d,w):
     """A: móc trong chân = móc X đủ cao (dựng như chân rời), cắt ở đáy thanh ngang (= nối thanh vào)"""
     d=drop_collinear(straighten_outer(d,(0.0,))[0])
-    cs=GD.parse(d); o=max(cs,key=len); cnt=[c for c in cs if c is not o][0]
+    cs=GD.parse(d); _bb=lambda c:(lambda P:(max(p[0] for p in P)-min(p[0] for p in P))*(max(p[1] for p in P)-min(p[1] for p in P)))(GD.polys([c])[0])
+    o=max(cs,key=_bb); cnt=[c for c in cs if c is not o and min(p[1] for p in GD.polys([c])[0])>100 and max(p[1] for p in GD.polys([c])[0])<700][0]   # lòng tam giác A (không phải dấu)
     P=_PX(w)
     cp=[ps[-1] for _,ps in cnt if ps][:3]
     apex=max(cp,key=lambda p:p[1]); base=sorted([p for p in cp if p is not apex],key=lambda p:p[0])
