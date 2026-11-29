@@ -706,7 +706,7 @@ def apply_g91(O, TW):
     for key in list(O):
         ch,w=key.rsplit('-',1)
         if ch not in G91_CH: continue
-        d=straighten_outer(O[key],(0.0,))[0]
+        d=drop_collinear(straighten_outer(O[key],(0.0,))[0])
         # chân chéo dày bằng chân K (designer 29/11 "độ dày nét xéo dày R … bằng K"): giãn quanh trục nét, thân + bụng đứng yên
         tK=max(_sw(s_,150) for s_ in strokes(GD.parse(O[f'K-{w}'])) if abs(s_['b'])>0.05)
         S0=[s_ for s_ in strokes(GD.parse(d)) if abs(s_['b'])>0.05]
