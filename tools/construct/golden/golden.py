@@ -2151,6 +2151,30 @@ def main():
             for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
             nOV.append(ch)
     print('G76 đáy tròn −11.3:', ''.join(nOV))
+    if ',-Regular' in G and '\u0309-Regular' in G:                 # G80 dấu phẩy (+ họ dấu phẩy) + dấu hỏi mới
+        CM = {'Regular': comma_new(), 'Bold': comma_new(164/120)}; HK_ = {'Regular': hook_new(), 'Bold': hook_new(203.0/164)}
+        QS = {w: quote_set(CM[w], G, w) for w in ('Regular', 'Bold')}
+        oldH = {w: G[f'\u0309-{w}'] for w in ('Regular', 'Bold')}
+        n80 = []
+        for ch in sorted({k.rsplit('-', 1)[0] for k in G if k.endswith('-Regular')}):
+            if f'{ch}-Bold' not in G: continue
+            rr = {}
+            for w in ('Regular', 'Bold'):
+                d_ = QS[w][ch] if ch in QS[w] else G[f'{ch}-{w}']
+                d_, nh = hook_swap(d_, oldH[w], HK_[w])
+                rr[w] = (d_, nh or ch in QS[w])
+            if any(v[1] for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
+                for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w][0]
+                for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
+                n80.append(ch)
+        print('G80 dấu phẩy / dấu hỏi:', len(n80), ''.join(n80))
+    if 'T-Regular' in G and 'E-Regular' in G:                     # G81 loe T = loe E
+        rr = {w: t_flare(G[f'T-{w}'], G[f'E-{w}']) for w in ('Regular', 'Bold')}
+        if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
+            for w in ('Regular', 'Bold'): G[f'T-{w}'] = rr[w]
+            for w, t in TW.items(): G[f'T-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
+            print('G81 loe T = E')
+        else: print('G81 T không dựng được')
     nOVn = 0                                                      # G77 nút cực trị về guide số chẵn
     for ch in sorted({k.rsplit('-', 1)[0] for k in G if k.endswith('-Regular')}):
         if f'{ch}-Bold' not in G: continue
@@ -3686,6 +3710,104 @@ def q_new(dT=0.0,dN=0.0,dot=119.46):
     dotd=('M%.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fZ'%
         (cx+r,cy, cx+r,cy+k, cx+k,cy+r, cx,cy+r, cx-k,cy+r, cx-r,cy+k, cx-r,cy, cx-r,cy-k, cx-k,cy-r, cx,cy-r, cx+k,cy-r, cx+r,cy-k, cx+r,cy))
     return fmt(cs)+' '+dotd
+
+# ---- G80 dấu phẩy + dấu hỏi theo bản vẽ Figma 2447:787 / 2447:791 (designer 29/11 "update lại dấu phẩy", "update luôn dấu hỏi",
+#      "các dấu được dùng từ dấu phẩy cũng update luôn kể cả dấu \""): phẩy = chấm Ø120 (= dấu chấm) ∪ đuôi (3 u/px, đáy −105);
+#      dấu hỏi giữ cỡ cũ (rộng 164 u); Bold: phẩy × 164/120 quanh đáy chấm, dấu hỏi × 203/164 quanh đáy giữa
+CM_DOT=(50,47,40)          # x, y, Ø (px)
+CM_TAIL="M0 61.5 C9 46.5 10 35.5 7.5 23.5 L28.04 0 C36.54 24.5 24 45 11.5 61.5 L0 61.5 Z"; CM_TO=(60.5,59.5)
+HK="M34 0 C10.4 0 0 16.4023 0 31.3978 L21.5 31.3978 C21.5 24.4023 25.5 16.8978 34 16.8978 C42.5 16.8978 45.5 23.3978 45.5 29.3978 C45.5 42.3978 29.5 42.8978 29.5 63.3978 L44.5 63.3978 C44.5 50.4023 67 41.9023 67 27.4023 C67 15.9069 58.5 0 34 0 Z"
+def _mk_cv(d,f):
+    toks=re.findall(r'[MLCZ]|-?[\d.]+(?:e-?\d+)?',d); out=''; i=0
+    while i<len(toks):
+        t=toks[i]
+        if t in 'MLCZ': out+=t; i+=1; continue
+        x,y=f(float(toks[i]),float(toks[i+1])); i+=2; out+='%.2f %.2f '%(x,y)
+    return out
+def comma_new(sc=1.0):
+    s=3.0
+    X=lambda x: (x-CM_DOT[0])*s; Y=lambda y: -3+(CM_DOT[1]+CM_DOT[2]-y)*s
+    r=CM_DOT[2]/2*s; cx,cy=r,-3+r; k=0.5523*r
+    dot=('M%.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fZ'%
+        (cx+r,cy, cx+r,cy+k, cx+k,cy+r, cx,cy+r, cx-k,cy+r, cx-r,cy+k, cx-r,cy, cx-r,cy-k, cx-k,cy-r, cx,cy-r, cx+k,cy-r, cx+r,cy-k, cx+r,cy))
+    tail=_mk_cv(CM_TAIL,lambda x,y:(X(x+CM_TO[0]),Y(y+CM_TO[1])))
+    out=_op(_pp(dot),_pp(tail),pathops.PathOp.UNION); out.convertConicsToQuads(); d=merge_tiny(_pd(out))
+    d=smooth_nodes_a(d)                                               # chỗ nối đuôi–chấm lệch 3.1° → thẳng hàng
+    if sc!=1.0: d=_mk_cv(d,lambda x,y:(x*sc,-3+(y+3)*sc))
+    return d
+def hook_new(sc=1.0, s=164.0/67):
+    # đáy giữa (x 37, y 63.4 px) → (0, 583.08)
+    return _mk_cv(HK,lambda x,y:((x-37.0)*s*sc, 583.08+(63.3978-y)*s*sc))
+
+def _mk_bb(d):
+    P = [p for Q in polys(parse(d)) for p in Q]
+    return min(p[0] for p in P), max(p[0] for p in P), min(p[1] for p in P), max(p[1] for p in P)
+def _mk_sig(c):
+    pts = [p for _, ps in c for p in ps]; mx = min(p[0] for p in pts); my = min(p[1] for p in pts)
+    return sorted((round(p[0] - mx), round(p[1] - my)) for p in pts)
+def hook_swap(d, old, new):
+    """G80 thay mọi contour cùng hình dấu hỏi cũ (so tập điểm, bất kể điểm bắt đầu) bằng dấu hỏi mới — khớp tâm ngang bbox + đáy"""
+    so = _mk_sig(parse(old)[0]); ob = _mk_bb(old); nb = _mk_bb(new); cs = parse(d); out = []; n = 0
+    for c in cs:
+        sc = _mk_sig(c)
+        cbb = _mk_bb(fmt([c]))
+        same_box = len(sc) == len(so) and abs((cbb[1] - cbb[0]) - (ob[1] - ob[0])) < 2.5 and abs((cbb[3] - cbb[2]) - (ob[3] - ob[2])) < 2.5 and cbb[2] > 560
+        if same_box or (len(sc) == len(so) and all(abs(a[0] - b[0]) <= 3 and abs(a[1] - b[1]) <= 3 for a, b in zip(sc, so))):
+            cb = _mk_bb(fmt([c])); dx = (cb[0] + cb[1])/2 - (nb[0] + nb[1])/2; dy = cb[2] - nb[2]
+            out.append(_mk_cv(new, lambda x, y: (x + dx, y + dy))); n += 1
+        else: out.append(fmt([c]))
+    return ' '.join(out), n
+def quote_set(C, G, w):
+    """G80 họ dấu phẩy: , ‚ „ ; (đáy) · ’ ” ' " (đỉnh 711) · ‘ “ (xoay 180°) — khoảng cách 2 dấu giữ như cũ"""
+    out = {}; cb = _mk_bb(C); up = 711.0 - cb[3]
+    R_ = _mk_cv(C, lambda x, y: (x, y + up)); rb = _mk_bb(R_); cx, cy = (rb[0] + rb[1])/2, (rb[2] + rb[3])/2
+    L_ = _mk_cv(R_, lambda x, y: (2*cx - x, 2*cy - y))
+    nw = cb[1] - cb[0]
+    def gap(ch):                                                  # giữ KHE TRẮNG cũ giữa 2 dấu (phẩy mới rộng hơn)
+        cs = parse(G[f'{ch}-{w}']); bx = sorted((min(p[0] for p in polys([c])[0]), max(p[0] for p in polys([c])[0])) for c in cs)
+        return (bx[1][0] - bx[0][1]) + nw if len(bx) > 1 else 181.0
+    out[','] = C; out['‚'] = C; out['’'] = R_; out["'"] = R_; out['‘'] = L_
+    for ch, base in (('„', C), ('”', R_), ('"', R_), ('“', L_)):
+        g = gap(ch); out[ch] = base + ' ' + _mk_cv(base, lambda x, y, g=g: (x + g, y))
+    if f';-{w}' in G:
+        cs = parse(G[f';-{w}']); keep = [fmt([c]) for c in cs if min(p[1] for p in polys([c])[0]) > 0]
+        out[';'] = ' '.join(keep + [C])
+    return out
+
+# ---- G81 loe thanh ngang T = loe E (designer 29/11 "loe thanh ngang T không bằng của E"): T 82 / 124 → E 130.2 / 181.2 (rộng × cao, cùng tay nắm);
+#      thanh phẳng giữa thân và loe ≥ 15 u — Regular giữ bề ngang T, Bold rộng thêm cho đủ chỗ; trái = phải đối xứng qua trục thân
+def t_flare(dT, dE, flat=15.0):
+    cE = parse(dE)[0]; segs = [(k, ps) for k, ps in cE if k in 'LC']; st = [cE[0][1][0]] + [ps[-1] for _, ps in segs[:-1]]
+    fl = None
+    for i, (k, ps) in enumerate(segs):
+        if k == 'C' and abs(ps[2][1] - 672.8) < 1 and abs(st[i][1] - ps[2][1]) > 40: fl = (st[i], ps); break
+    if not fl: return None
+    s0, (h1, h2, e) = fl; W = s0[0] - e[0]; H = e[1] - s0[1]
+    r1 = (h1[0] - e[0], h1[1] - e[1]); r2 = (h2[0] - e[0], h2[1] - e[1])
+    sp = _hspans(dT, 300.0)
+    if len(sp) != 1: return None
+    sl, sr = sp[0]; cx = (sl + sr)/2
+    P = [p for Q in polys(parse(dT)) for p in Q]; oldR = max(p[0] for p in P)
+    ex = max(sr + flat, oldR - W)
+    f = lambda *q: ' '.join('%.2f %.2f' % t for t in q)
+    m = lambda q: (2*cx - q[0], q[1])
+    Rs = (ex + W, 700 - H if abs(700 - (e[1] + 27.2) ) < 1 else e[1] - H)
+    Rs = (ex + W, e[1] - H + (672.8 - e[1])); top = 700.0; bar = 672.8
+    Rs = (ex + W, bar - H); R1 = (ex + r1[0], bar + r1[1]); R2 = (ex + r2[0], bar + r2[1]); Re = (ex, bar)
+    foot = parse(dT)[0]
+    # chân thân giữ nguyên: lấy đoạn từ L(sr, 59.33…) xuống đáy rồi lên (sl, …)
+    segT = [(k, ps) for k, ps in foot if k in 'LC']
+    i0 = [i for i, (k, ps) in enumerate(segT) if k == 'L' and abs(ps[0][0] - sr) < 0.6 and ps[0][1] < 100][0]
+    i1 = [i for i, (k, ps) in enumerate(segT) if k == 'L' and abs(ps[0][0] - sl) < 0.6 and abs(ps[0][1] - bar) < 0.6][0]
+    mid = ''.join(k + ' '.join('%.2f %.2f' % tuple(p) for p in ps) for k, ps in segT[i0:i1])
+    d = (f"M{f(Rs)}C{f(R1, R2, Re)}L{f((sr, bar))}" + mid + f"L{f((sl, bar))}L{f(m(Re))}C{f(m(R2), m(R1), m(Rs))}L{f((m(Rs)[0], top))}L{f((Rs[0], top))}Z")
+    dx = -min(m(Rs)[0], 0.0) if m(Rs)[0] < 0 else -m(Rs)[0]
+    cs = parse(d); seen = set()
+    for c in cs:
+        for _, ps in c:
+            for p in ps:
+                if id(p) not in seen: seen.add(id(p)); p[0] += dx
+    return fmt(cs)
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
