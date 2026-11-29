@@ -2055,22 +2055,17 @@ def main():
             if horn_compat(rr['Regular'], rr['Bold']):
                 for w in ('Regular', 'Bold'): G[f'4-{w}'] = rr[w]
                 for w, t in TW.items(): G[f'4-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
-    if '4-Regular' in G and '5-Regular' in G:                      # G70 số 4: thanh dày = thanh 5, mặt thanh cố định, móc như 5, xéo mảnh
-        cR = parse(G['4-Regular'])
-        if len(cR) == 2 and cR[0][1][0] == 'C' and cR[0][2][0] == 'L':
-            arm_ = cR[0][1][1][2][0] - cR[0][0][1][0][0]
-            t0_ = min(ps[-1][1] for k, ps in cR[1] if k in 'ML'); b0_ = min(p[1] for k, ps in cR[0] for p in ps if p[1] > 100)
-            tb_ = {w: 700.0 - parse(G[f'5-{w}'])[0][1][1][2][1] for w in ('Regular', 'Bold')}
-            top_ = (t0_ + b0_)/2 + tb_['Regular']/2
-            rr = {}
-            for w in ('Regular', 'Bold'):
-                d_ = four_diag(four_bar(G[f'4-{w}'], top_ - tb_[w], top_), LINE_T[w])
-                rr[w] = four_hook(d_, arm_, five_hook(G[f'5-{w}'])) if d_ else None
-            if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
-                for w in ('Regular', 'Bold'): G[f'4-{w}'] = rr[w]
-                for w, t in TW.items(): G[f'4-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
-                print('G70 số 4: thanh', {w: round(v, 1) for w, v in tb_.items()}, 'mặt', round(top_, 1), 'tay', round(arm_, 1))
-            else: print('G70 số 4 không dựng được')
+    if '4-Regular' in G:                                          # G71 số 4 kiểu mở theo bản vẽ mới (thay G70)
+        rr = {}
+        for w in ('Regular', 'Bold'):
+            sp_ = _hspans(G[f'4-{w}'], 100.0); ft_ = four_foot(G[f'4-{w}'])
+            if len(sp_) != 1 or not ft_: rr[w] = None; continue
+            rr[w] = four_open(sp_[0][0], sp_[0][1], ft_, LINE_T[w], LINE_T[w]*BAR_K, ARM_D[w]/ARM_D['Regular'])
+        if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
+            for w in ('Regular', 'Bold'): G[f'4-{w}'] = rr[w]
+            for w, t in TW.items(): G[f'4-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
+            print('G71 số 4 mở: mặt thanh', FOUR_TOP, 'thanh', round(LINE_T['Regular']*BAR_K, 1), 'nhánh', LINE_T['Regular'])
+        else: print('G71 số 4 không dựng được')
     if '2-Regular' in G:                                          # G57 móc phải đế số 2 theo bản vẽ, lớn dần theo weight
         rr = {w: two_flare(G[f'2-{w}'], w) for w in ('Regular', 'Bold')}
         if horn_compat(rr['Regular'], rr['Bold']):
@@ -3048,6 +3043,36 @@ def four_hook(d, arm, hk):
     xe = xs + arm; x0 = xe - L
     c[1] = ('L', [[x0, yt]]); c.insert(2, ('C', [[x0 + a1*L, yt + b1*D], [x0 + a2*L, yt + b2*D], [xe, yt + D]])); c[3][1][0][0] = xe
     return fmt(cs)
+
+# ---- G71 số 4 kiểu MỞ (designer 29/11, bản vẽ Figma 2437:3790 bản mới; duyệt phương án C): nhánh trái cong + loe đầu trên, đỉnh thân vát,
+#      loe phải đầu thanh — nét theo chuẩn chung: thân = thân số, thanh ngang mảnh LINE_T·BAR_K (mặt thanh 170 mọi weight),
+#      thân nhánh trái mảnh LINE_T (đo vuông góc), loe đầu nhánh + loe thanh × ARM_D[w]/ARM_D[Regular]
+FOUR_FS = 708.5/250                                               # khung Figma 250 px = 708.5 u
+FOUR_TOP = 170.0
+def _f4(x, y): return (x*FOUR_FS, (250 - y)*FOUR_FS)
+def four_open(stemL, stemR, foot, T, tb, k, bt=FOUR_TOP):
+    bb = bt - tb
+    f0 = _f4(152, 174)
+    Rf = lambda p: (stemR + (p[0] - f0[0])*k, bt + (p[1] - f0[1])*k)
+    fa, h1, h2, f3, f4 = map(Rf, (_f4(154, 174), _f4(165.497, 174), _f4(175.857, 167.061), _f4(180.234, 156.431), _f4(187, 140)))
+    a0 = _f4(116, 43); a1 = _f4(152, 0); yL = a1[1] - (stemR - stemL)*(a1[1] - a0[1])/(a1[0] - a0[0])
+    o0 = (0.0, bt); oh = _f4(30.1127, 135.063); om = _f4(43, 103.626); oh2 = _f4(55.8873, 72.1888); ot = _f4(46, 13)
+    tbd = (oh[0] - o0[0], oh[1] - o0[1]); tm = (oh2[0] - om[0], oh2[1] - om[1])
+    ib = T/math.sin(math.atan2(tbd[1], tbd[0])); im = T/math.sin(math.atan2(tm[1], tm[0]))
+    it = (ot[0] + (99 - 46)*FOUR_FS*k, ot[1]); imid = (om[0] + im, om[1])
+    ihd = (imid[0] - tm[0], imid[1] - tm[1]); ihu = (imid[0] + tm[0], imid[1] + tm[1]); ib_ = (o0[0] + ib, bt)
+    f = lambda *pts: ' '.join('%.2f %.2f' % p for p in pts)
+    return (f"M{f((stemR, bt))}L{f(fa)}C{f(h1, h2, f3)}L{f(f4)}L{f((f4[0], bb))}L{f((stemR, bb))}L{f((stemR, 69.8))}{foot}"
+            f"L{f((stemL, bb))}L{f((0, bb))}L{f((0, bt))}C{f(o0, oh, om)}C{f(oh2, ot, ot)}L{f(it)}C{f(it, ihu, imid)}C{f(ihd, ib_, ib_)}"
+            f"L{f((stemL, bt))}L{f((stemL, yL))}L{f((stemR, 708.5))}Z")
+def four_foot(d):
+    c = parse(d)[0]; s = ''; on = False
+    for k, ps in c:
+        if on:
+            s += k + ' '.join('%.2f %.2f' % tuple(p) for p in ps)
+            if k == 'C' and abs(ps[-1][1] - 69.8) < 0.01: return s
+        if k == 'L' and abs(ps[0][1] - 69.8) < 0.01: on = True
+    return None
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
