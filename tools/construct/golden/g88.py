@@ -854,3 +854,30 @@ def apply_g95(O):
     for key in list(O):
         if key.rsplit('-',1)[0]=='7': O[key],out[key.rsplit('-',1)[1]]=seven_top(O[key])
     return {k:round(v,2) for k,v in out.items()}
+
+# ---------- G96 L: thêm móc trong đỉnh thân = móc trong đỉnh thân I cùng weight (designer 29/11 "L loe trên thiếu móc trong") ----------
+def l_top_inner(dL, dI, top=700.0):
+    cI=GD.parse(dI)[0]; sI=[(k,ps) for k,ps in cI if ps]; stI=[sI[0][1][0]]+[ps[-1] for _,ps in sI[1:]]
+    xs=sorted({round(p[0],2) for p in stI}); 
+    # móc trong phải: C từ mũi (x lớn nhất trên đỉnh) xuống mép phải thân
+    fl=None
+    for i in range(1,len(sI)):
+        k,ps=sI[i]
+        if k=='C' and abs(stI[i-1][1]-top)<0.6 and stI[i-1][0]>ps[2][0]+5 and ps[2][1]<top-20: fl=(stI[i-1],ps); break
+    if not fl: return dL,False
+    tip,(h1,h2,J)=fl; xs_=J[0]
+    cs=GD.parse(dL); c=cs[0]
+    for j,(k,ps) in enumerate(c):
+        if k=='L' and ps and abs(ps[0][0]-xs_)<0.6 and abs(ps[0][1]-top)<0.6:
+            nxt=c[j+1] if j+1<len(c) else None
+            if nxt and nxt[0]=='L' and abs(nxt[1][0][0]-xs_)<0.6 and nxt[1][0][1]<J[1]:
+                c[j:j+1]=[('L',[[tip[0],tip[1]]]),('C',[[h1[0],h1[1]],[h2[0],h2[1]],[J[0],J[1]]])]
+                return GD.fmt(cs),True
+    return dL,False
+def apply_g96(O):
+    n=0
+    for key in list(O):
+        ch,w=key.rsplit('-',1)
+        if ch=='L' and f'I-{w}' in O:
+            O[key],ok=l_top_inner(O[key],O[f'I-{w}']); n+=ok
+    return n
