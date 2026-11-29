@@ -2114,6 +2114,15 @@ def main():
             for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
             nY.append(ch)
     print('G73 móc y:', ''.join(nY))
+    nAa = []                                                      # G74 lòng móc trên a (cả chữ có dấu)
+    for ch in 'aàáảãạăằắẳẵặâầấẩẫậäå':
+        if f'{ch}-Regular' not in G: continue
+        rr = {w: a_fair(G[f'{ch}-{w}']) for w in ('Regular', 'Bold')}
+        if all(v[1] is not None for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
+            for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w][0]
+            for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
+            nAa.append(ch)
+    print('G74 móc trên a:', ''.join(nAa))
     json.dump(G, open(os.path.join(OUT, 'outlines.json'), 'w'))
     print('G6 lòng giãn:', {f'{b}-{w}': round(k, 3) for (b, w), k in RINGK.items()})
     print('golden:', len(G), 'glyph ·', len(low), 'ký tự chữ thường nâng x-height', XH0, '→', XH1, '· loe phóng', NF, '· nút nét mảnh dời', NT)
@@ -3228,6 +3237,47 @@ def y_hook(d,thick,dx=0.0,XL=27.3,TIPY=-23.7,CUT=(46.0,18.4),BX=103.2,JOY=-160.8
     s+=(f"L{f(Ji)}C{f((Ji[0]+v[0]*10,Ji[1]+v[1]*10),(low[0]+14,lowy),low)}"
         f"C{f((low[0]-40,lowy),(tip[0]+0.57*45,tip[1]-0.82*45),tip)}Z")
     return s
+
+# ---- G74 lòng móc trên chữ a (designer 29/11 "độ cong móc trên của a cũng gẫy"): 2 cung lòng móc nối ở đỉnh — độ cong dồn cả vào đỉnh
+#      (bán kính ~80 ở đỉnh, ~500 ở hai đầu) → tối ưu tay nắm + x đỉnh: độ cong liền (G2) và đều, giữ 3 điểm (đầu, đỉnh y, cuối) + hướng 2 đầu
+def fair_arch(P0,d0,N,P3,d3):
+    """2 cubic P0→N→P3, tiếp tuyến ngang tại N (đỉnh), hướng d0 tại P0, d3 tại P3 (hướng vào P3); tối ưu tay nắm + x của N: độ cong đều + G2"""
+    d0=np.array(d0)/np.hypot(*d0); d3=np.array(d3)/np.hypot(*d3)
+    def build(v):
+        a0,a1,b1,b3,nx=v
+        n=(nx,N[1])
+        q1=[P0,(P0[0]+d0[0]*a0,P0[1]+d0[1]*a0),(n[0]-a1,n[1]),n]
+        q2=[n,(n[0]+b1,n[1]),(P3[0]-d3[0]*b3,P3[1]-d3[1]*b3),P3]
+        return q1,q2
+    def cost(v):
+        if min(v[:4])<5: return 1e9
+        q1,q2=build(v)
+        ks=[_kap(q1,u/30) for u in range(31)]+[_kap(q2,u/30) for u in range(31)]
+        if max(ks)*min(ks)<0: return 1e9
+        dk=np.diff(ks)
+        return float(np.sum(dk**2))*1e6+ (ks[30]-ks[31])**2*1e9 + ((ks[30]-ks[29])-(ks[32]-ks[31]))**2*1e9 + max(abs(k) for k in ks)*2e4
+    v0=[60,60,55,80,N[0]]
+    r=minimize(cost,v0,method='Nelder-Mead',options={'maxiter':4000,'xatol':0.01,'fatol':1e-6})
+    return build(r.x),r.x
+def a_fair(d):
+    cs = parse(d)
+    for c in cs:
+        r = _a_fair_c(c)
+        if r is not None: return fmt(cs), r
+    return d, None
+def _a_fair_c(c):
+    segs=[(k,ps) for k,ps in c if k in 'LC']; st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+    # tìm C,C: (40,371)->(190,516)->(303,368)
+    for i in range(len(segs)-1):
+        if segs[i][0]=='C' and segs[i+1][0]=='C' and st[i][1]>300 and segs[i][1][2][1]>480 and segs[i+1][1][2][1]>300 and segs[i+1][1][2][1]<420 and st[i][1]<420:
+            break
+    else: return None
+    A=segs[i][1]; B=segs[i+1][1]; P0=tuple(st[i]); N=tuple(A[2]); P3=tuple(B[2])
+    d0=(A[0][0]-P0[0],A[0][1]-P0[1]); d3=(P3[0]-B[1][0],P3[1]-B[1][1])
+    (q1,q2),v=fair_arch(P0,d0,N,P3,d3)
+    A[0][:]=q1[1]; A[1][:]=q1[2]; A[2][0]=q1[3][0]
+    B[0][:]=q2[1]; B[1][:]=q2[2]
+    return v
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
