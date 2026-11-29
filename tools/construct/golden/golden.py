@@ -2160,6 +2160,29 @@ def main():
             for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
             nOVn += 1
     print('G77 guide 544 / −11 / 711: chữ chỉnh', nOVn)
+    if '?-Regular' in G and '2-Regular' in G:                     # G79 ? nét mảnh đỉnh = số 2
+        rr = {}
+        for w in ('Regular', 'Bold'):
+            v_ = sorted(_vhits(G[f'2-{w}'], 190.0)); rr[w] = q_fix(G[f'?-{w}'], v_[-1] - v_[-2])
+        if all(v[1] is not None for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
+            for w in ('Regular', 'Bold'): G[f'?-{w}'] = rr[w][0]
+            for w, t in TW.items(): G[f'?-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
+            print('G79 ?: nâng lòng', {w: round(v[1], 1) for w, v in rr.items()})
+            if '¿-Regular' in G:                                      # ¿ = ? đã sửa xoay 180° (cùng tâm với ¿ cũ: khớp điểm M)
+                rq = {}
+                for w in ('Regular', 'Bold'):
+                    a_ = parse(G[f'?-{w}'])[0][0][1][0]; b_ = parse(G[f'¿-{w}'])[0][0][1][0]
+                    A_, B_ = a_[0] + b_[0], a_[1] + b_[1]; cs_ = parse(G[f'?-{w}']); seen = set()
+                    for c in cs_:
+                        for _, ps in c:
+                            for p in ps:
+                                if id(p) in seen: continue
+                                seen.add(id(p)); p[0], p[1] = A_ - p[0], B_ - p[1]
+                    rq[w] = fmt(cs_)
+                if horn_compat(rq['Regular'], rq['Bold']) and horn_compat(rq['Regular'], G['¿-Regular']):
+                    for w in ('Regular', 'Bold'): G[f'¿-{w}'] = rq[w]
+                    for w, t in TW.items(): G[f'¿-{w}'] = lerp_d(rq['Regular'], rq['Bold'], t)
+                    print('G79 ¿ = ? xoay')
     nAa = []                                                      # G74 lòng móc trên a (cả chữ có dấu)
     for ch in 'aàáảãạăằắẳẵặâầấẩẫậäå':
         if f'{ch}-Regular' not in G: continue
@@ -3533,6 +3556,22 @@ def y_hook3(d,thick,dx=0.0,XL=27.3,TIPY=-58.4,CUT=(33.6,14.3),JOY=-157.9,JIY=45.
     s+=''.join(k+' '.join('%.2f %.2f'%p for p in ps) for k,ps in segs[oi:ii])
     s+=f"L{f(Ji)}C{f(qi[1],qi[2],qi[3])}Z"
     return s
+
+# ---- G79 dấu ? (designer 29/11 "hơi thiếu nét mảnh nét dày rõ"): đỉnh lòng cung trên nâng cho nét mảnh đỉnh = nét mảnh đỉnh số 2 (đo đứng x=190)
+#      (Regular 46 → 35, Bold 97 → 34); nét dày bên phải giữ (100 / 134)
+def q_fix(d, thin, top=711.0):
+    """lòng cung trên ?: nút đỉnh lòng (cực đại y của mép trong) nâng lên top − thin (kèm 2 tay nắm) — nét mảnh đỉnh = thin"""
+    cs=parse(d); c=cs[0]
+    segs=[(k,ps) for k,ps in c if k in 'LC']; n=len(segs)
+    st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+    best=None
+    for i,(k,ps) in enumerate(segs):
+        if k=='C' and 100<ps[2][0]<300 and 550<ps[2][1]<700 and segs[(i+1)%n][0]=='C' and (best is None or ps[2][1]>segs[best][1][2][1]): best=i
+    if best is None: return d,None
+    k,ps=segs[best]; N=ps[2]; h1=ps[1]; h2=segs[best+1][1][0]
+    dy=(top-thin)-N[1]
+    for p in (N,h1,h2): p[1]+=dy
+    return fmt(cs),dy
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
