@@ -40,6 +40,8 @@ print('G88:', ''.join(done), '| lệch R/B:', ''.join(bad) or '—', '| chữ c�
 print('G89b chân loe bản vẽ +20 %:', g88.apply_g89b(O, GD.FL_UP), 'glyph·weight')
 # G90 chân loe nét mảnh chữ hoa (A M N V W + có dấu) = móc K X Y (154 / 168 × FL_UP)
 print('G90 chân loe nét mảnh hoa:', g88.apply_g90(O, GD.TW, 154.0*GD.FL_UP, 168.0*GD.FL_UP), 'cung loe')
+# G92 độ xoè chân loe nét mảnh chữ hoa (A M N V W + có dấu) = X (108.6 / 117.9)
+print('G92 xoè chân loe nét mảnh hoa:', g88.apply_g92(O, GD.TW, 108.6, 117.9), 'cung loe')
 # G91 R bỏ chân loe nét xéo
 print('G91 R bỏ loe chân chéo:', g88.apply_g91(O), 'weight')
 json.dump(O, open(p, 'w'))

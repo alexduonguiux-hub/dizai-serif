@@ -702,7 +702,7 @@ def flare_spread(d, tgt, thin_max=60.0, Hmin=90.0):
                 if not (0<t_<thin_max): continue
                 xe0=J[0]+b*(tip[1]-J[1]); cur=tip[0]-xe0
                 if abs(cur)<1: continue
-                f=tgt/abs(cur); pts=[]
+                f=tgt/abs(cur); pts=[tip]
                 for sj in chain:
                     for p in segs[sj][1]:
                         if p is J or any(p is x for x in pts): continue
