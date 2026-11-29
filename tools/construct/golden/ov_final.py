@@ -40,6 +40,7 @@ print('G88:', ''.join(done), '| lệch R/B:', ''.join(bad) or '—', '| chữ c�
 print('G100 W từ w:', g88.apply_g100(O, GD.TW))
 # G89b chân loe dựng từ bản vẽ (a æ 1 4 7 ₫ ™): cao thêm FL_UP như FLARE_KY
 print('G89b chân loe bản vẽ +20 %:', g88.apply_g89b(O, GD.FL_UP), 'glyph·weight')
+print('G101 A V chân móc kiểu X:', g88.apply_g101(O, GD.TW))
 # G90 chân loe nét mảnh chữ hoa (A M N V W + có dấu) = móc K X Y (154 / 168 × FL_UP)
 print('G90 chân loe nét mảnh hoa:', g88.apply_g90(O, GD.TW, 154.0*GD.FL_UP, 168.0*GD.FL_UP), 'cung loe')
 # G92 tổng bề ngang chân nét mảnh chữ hoa (A K M N V W Y + có dấu) = chân nét mảnh X (150.6 / 172.8) — designer: "độ rộng tính bằng tổng bề ngang"

@@ -959,3 +959,74 @@ def apply_g100(O, TW):
     for w in ('Regular','Bold'): O[f'W-{w}']=rr[w]
     for w,t in TW.items(): O[f'W-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
     return True
+
+# ---------- G101 chân móc A V kiểu X (designer 29/11 "chân móc chữ V và A làm giống X", "dựng rồi nối thanh ngang vào"):
+# V: mặt ngoài đầu nét thẳng, móc trong = móc X; A: mặt ngoài chân thẳng, móc trong = móc X đủ cao, cắt ở đáy thanh ngang ----------
+def _PX(w): return _lai(HOOK_REF[w]['X'],LAI_X,LAI_X)
+def v_x(d,w):
+    d=drop_collinear(straighten_outer(d,(700.0,))[0])
+    return GD.smooth_nodes_a(set_inner(d,_PX(w),(700.0,))[0])
+def _bz(p0,p1,p2,p3,t):
+    u=1-t; return (u**3*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t**3*p3[0], u**3*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t**3*p3[1])
+def _split(p0,p1,p2,p3,t):
+    L=lambda a,b:(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t)
+    a=L(p0,p1); b=L(p1,p2); c=L(p2,p3); d=L(a,b); e=L(b,c); f=L(d,e)
+    return a,d,f
+def _t_at_y(P,y):
+    lo,hi=0.0,1.0
+    for _ in range(50):
+        m=(lo+hi)/2
+        if _bz(*P,m)[1]<y: lo=m
+        else: hi=m
+    return lo
+def a_x2(d,w):
+    """A: móc trong chân = móc X đủ cao (dựng như chân rời), cắt ở đáy thanh ngang (= nối thanh vào)"""
+    d=drop_collinear(straighten_outer(d,(0.0,))[0])
+    cs=GD.parse(d); o=max(cs,key=len); cnt=[c for c in cs if c is not o][0]
+    P=_PX(w)
+    cp=[ps[-1] for _,ps in cnt if ps][:3]
+    apex=max(cp,key=lambda p:p[1]); base=sorted([p for p in cp if p is not apex],key=lambda p:p[0])
+    segs=[(k,ps) for k,ps in o if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+    # đáy thanh: đoạn L ngang dài trong A
+    yb=[st[i-1][1] for i in range(1,len(segs)) if segs[i][0]=='L' and abs(st[i-1][1]-segs[i][1][0][1])<0.3 and st[i-1][1]>50 and abs(st[i-1][0]-segs[i][1][0][0])>100][0]
+    for i in range(1,len(segs)):
+        k,ps=segs[i]
+        if k!='C': continue
+        a,b=st[i-1],ps[2]
+        if abs(a[1])<0.6 and 100<b[1]<=yb+0.5: T,J,rev=a,b,False
+        elif abs(b[1])<0.6 and 100<a[1]<=yb+0.5: T,J,rev=b,a,True
+        else: continue
+        right=T[0]>apex[0]; bp=base[1] if right else base[0]
+        ux,uy=apex[0]-bp[0],apex[1]-bp[1]; L=math.hypot(ux,uy); ux,uy=ux/L,uy/L
+        q=P['thick'] if right else P['thin']; H=q['H']
+        bx=ux/uy
+        # mép trong chân kéo dài (qua bp, hướng u)
+        xe=lambda y: bp[0]+bx*(y-bp[1])
+        Jf=(xe(H),H); sx=1 if T[0]>=xe(0) else -1
+        Tn=(xe(0)+sx*q['off']*H,0.0)
+        hJ=(Jf[0]-ux*q['lJ']*H,Jf[1]-uy*q['lJ']*H)
+        e=(sx*math.cos(q['ang']),-math.sin(q['ang'])); hT=(Tn[0]-e[0]*q['lT']*H,Tn[1]-e[1]*q['lT']*H)
+        yc=J[1]                                   # cắt tại điểm nối hiện có (đáy thanh / sát đáy thanh)
+        t=_t_at_y((Tn,hT,hJ,Jf),yc); a1,d1,f1=_split(Tn,hT,hJ,Jf,t)
+        T[0],T[1]=Tn; J[0],J[1]=f1
+        if not rev: ps[0][:]=a1; ps[1][:]=d1
+        else: ps[1][:]=a1; ps[0][:]=d1
+        # góc thanh (nếu J không nằm trên đáy thanh): điểm trước/sau J trên đáy thanh dời theo đường móc
+        if yc<yb-0.5:
+            tb=_t_at_y((Tn,hT,hJ,Jf),yb); pb=_bz(Tn,hT,hJ,Jf,tb)
+            nb=st[i-2] if rev else (segs[i+1][1][0] if i+1<len(segs) else None)
+            if nb is not None and abs(nb[1]-yb)<0.5: nb[0]=pb[0]
+    return GD.smooth_nodes_a(GD.fmt(cs))
+
+G101_A = 'AÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÄÅ'
+def apply_g101(O, TW):
+    done=[]
+    for ch in 'V'+G101_A:
+        if f'{ch}-Regular' not in O: continue
+        f=v_x if ch=='V' else a_x2
+        rr={w:drop_collinear(f(O[f'{ch}-{w}'],w)) for w in ('Regular','Bold')}
+        if not GD.horn_compat(rr['Regular'],rr['Bold']): continue
+        for w in ('Regular','Bold'): O[f'{ch}-{w}']=rr[w]
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+        done.append(ch)
+    return ''.join(done)
