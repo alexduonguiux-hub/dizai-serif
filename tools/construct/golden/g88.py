@@ -616,8 +616,11 @@ def stem_flare_up(d, k, thin_only=False):
                 if not chain: continue
                 Jidx = j                                             # điểm cuối chuỗi
                 nxt = Jidx+1 if dr>0 else Jidx
-                if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
-                J=st[Jidx]; q=st[nxt] if dr>0 else st[nxt-1]
+                if dr<0 and nxt==0 and segs[m-1][0]=='L' and math.dist(st[m-1],st[0])<0.01:
+                    J=st[0]; q=st[m-2]
+                else:
+                    if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
+                    J=st[Jidx]; q=st[nxt] if dr>0 else st[nxt-1]
                 if math.dist(J,q)<40 or not (8<abs(J[1]-tip[1])<200) or abs(J[0]-tip[0])<4: continue
                 if (q[1]-J[1])*(J[1]-tip[1])<=0 or abs(q[1]-J[1])<30: continue
                 key=tuple(sorted(chain))
@@ -691,8 +694,11 @@ def flare_spread(d, tgt, thin_max=60.0, Hmin=90.0):
                     chain.append(sj); j=j+1 if dr>0 else j-1
                 if not chain: continue
                 nxt=j+1 if dr>0 else j
-                if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
-                J=st[j]; q=st[nxt] if dr>0 else st[nxt-1]
+                if dr<0 and nxt==0 and segs[m-1][0]=='L' and math.dist(st[m-1],st[0])<0.01:
+                    J=st[0]; q=st[m-2]                                     # vòng qua điểm đầu đường viền
+                else:
+                    if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
+                    J=st[j]; q=st[nxt] if dr>0 else st[nxt-1]
                 if math.dist(J,q)<40 or not (Hmin<abs(J[1]-tip[1])<260) or abs(J[0]-tip[0])<4: continue
                 if (q[1]-J[1])*(J[1]-tip[1])<=0 or abs(q[1]-J[1])<30: continue
                 b=(q[0]-J[0])/(q[1]-J[1])
@@ -728,8 +734,11 @@ def _chains(cs, ref, Hmin=8.0):
                     chain.append(sj); j=j+1 if dr>0 else j-1
                 if not chain: continue
                 nxt=j+1 if dr>0 else j
-                if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
-                J=st[j]; q=st[nxt] if dr>0 else st[nxt-1]
+                if dr<0 and nxt==0 and segs[m-1][0]=='L' and math.dist(st[m-1],st[0])<0.01:
+                    J=st[0]; q=st[m-2]                                     # vòng qua điểm đầu đường viền
+                else:
+                    if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
+                    J=st[j]; q=st[nxt] if dr>0 else st[nxt-1]
                 if math.dist(J,q)<40 or not (Hmin<abs(J[1]-tip[1])<260) or abs(J[0]-tip[0])<4: continue
                 if (q[1]-J[1])*(J[1]-tip[1])<=0 or abs(q[1]-J[1])<30: continue
                 b=(q[0]-J[0])/(q[1]-J[1])
@@ -759,8 +768,9 @@ def foot_total(d, tgt, thin_max=60.0):
                 J=ch['J']; xe0=J[0]+ch['b']*(ch['tip'][1]-J[1]); sp.append(abs(ch['tip'][0]-xe0))
             S=sum(sp)
             if S<1: continue
-            f=1+(tgt-W)/S
-            for ch in att:
+            vert=len(att)==2 and all(abs(ch['b'])<0.01 for ch in att)
+            for ch,s0 in zip(att,sp):
+                f=((tgt-(W-S))/2)/s0 if vert else 1+(tgt-W)/S      # thân đứng mảnh: hai bên xoè BẰNG NHAU
                 J=ch['J']
                 for p in ch['pts']:
                     xl_=J[0]+ch['b']*(p[1]-J[1]); p[0]=xl_+(p[0]-xl_)*f
