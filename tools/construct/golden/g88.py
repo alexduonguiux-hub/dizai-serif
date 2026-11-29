@@ -467,10 +467,12 @@ def _sp_v(h,top=535):
     def f(S):
         for s in S: setD(s,0,0,top,h if s['b']>0 else -h)
     return f
-def _sp_w(h):
+W_SLANT = 20.0                  # G99 w: tăng độ xéo các nét, giữ bề ngang (designer 29/11) — đỉnh ngoài đứng yên, đáy dời vào W_SLANT, đỉnh giữa dời 2·W_SLANT
+def _sp_w(h, sl=0.0):
     def f(S):
         S2=sorted(S,key=lambda s:c_at(s,270)); D=[(-h/2,-h),(-h/2,0),(h/2,0),(h/2,h)]
-        for s,(d0,d1) in zip(S2,D): setD(s,0,d0,535,d1)
+        X=[(sl,0),(sl,2*sl),(-sl,-2*sl),(-sl,0)]
+        for s,(d0,d1),(e0,e1) in zip(S2,D,X): setD(s,0,d0+e0,535,d1+e1)
     return f
 def _sp_k(D,top,yarm,yleg,ref):
     def f(S):
@@ -502,7 +504,7 @@ def build_weight(O, w, thin_t):
         a0,b0=ink(d); d=remap(d,_sp_v(((xb-xa)-(b0-a0))/2))[0]
         N[ch]=GD.smooth_nodes_a(set_inner(d,Px,(535.0,))[0])
     d=drop_collinear(straighten_outer(O['w-'+w],(535.0,))[0])
-    a0,b0=ink(d); a1,b1=ink(O['w-'+w]); d=remap(d,_sp_w(((b1-a1)+W_ADD-(b0-a0))/2))[0]
+    a0,b0=ink(d); a1,b1=ink(O['w-'+w]); d=remap(d,_sp_w(((b1-a1)+W_ADD-(b0-a0))/2,W_SLANT))[0]
     wa,wb=ink(d); N['w']=GD.smooth_nodes_a(set_inner(d,Px,(535.0,),skip=lambda f:abs(f['T'][0]-(wa+wb)/2)<120)[0])
     refX=_ref_w(O['X-'+w]); refx=_ref_w(O['x-'+w])
     def mkK(D):
@@ -930,4 +932,30 @@ def apply_g98(O, TW):
     if not GD.horn_compat(rr['Regular'],rr['Bold']): return False
     for w in ('Regular','Bold'): O[f'R-{w}']=rr[w]
     for w,t in TW.items(): O[f'R-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+    return True
+
+# ---------- G100 W dựng từ w (designer 29/11 "W nên dựng giống w, ở giữa chỉ có 1 thanh", "không nét mảnh dư ở trên"):
+# w mới phóng cao chữ hoa (×700/535), ngang về bề ngang W cũ; bề dày nét = nét dày / mảnh X; móc đầu nét trên = X (mặt ngoài thẳng) ----------
+def w_to_W(dw, dW_old, dX, PX):
+    a,b=ink(dW_old); a2,b2=ink(dw); sy=700.0/535.0; sx=(b-a)/(b2-a2)
+    cs=GD.parse(dw); seen=set()
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) not in seen: seen.add(id(p)); p[0]=a+(p[0]-a2)*sx; p[1]=p[1]*sy
+    d=GD.fmt(cs); ref=_ref_w(dX)
+    def spec(S):
+        for s_ in S:
+            setD(s_,0,0,700,0); cur=_sw(s_,300); tgt=ref[0] if cur<70 else ref[1]
+            s_['r']*=tgt/cur
+    d=remap(d,spec)[0]
+    xa,xb=ink(d)
+    return GD.smooth_nodes_a(set_inner(d,PX,(700.0,),skip=lambda f:abs(f['T'][0]-(xa+xb)/2)<150)[0])
+def apply_g100(O, TW):
+    rr={}
+    for w in ('Regular','Bold'):
+        rr[w]=w_to_W(O[f'w-{w}'],O[f'W-{w}'],O[f'X-{w}'],_lai(HOOK_REF[w]['X'],LAI_X,LAI_X))
+    if not GD.horn_compat(rr['Regular'],rr['Bold']): return False
+    for w in ('Regular','Bold'): O[f'W-{w}']=rr[w]
+    for w,t in TW.items(): O[f'W-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
     return True
