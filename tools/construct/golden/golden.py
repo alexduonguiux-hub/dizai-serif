@@ -1993,6 +1993,8 @@ def main():
         if f'{ch}-Regular' in G: put_(ch, lambda w, ch=ch: dagger_widen(G[f'{ch}-{w}'], 300.0, 0.6*LST[w]) if LST[w] else None)
     if '¶-Regular' in G:                                          # G65 hai thân ¶ = 0.6 × thân l
         put_('¶', lambda w: stems_widen(G[f'¶-{w}'], 300.0, 0.6*LST[w]) if LST[w] else None)
+    if '€-Regular' in G and 'C-Regular' in G:                     # G69 €: C Golden + 2 thanh LINE_T·BAR_K
+        put_('€', lambda w: euro_build(O[f'€-{w}'] if f'€-{w}' in O else G[f'€-{w}'], G[f'C-{w}'], LINE_T.get(w, LINE_T['Regular'])*BAR_K))
     print('G59 ký hiệu theo quy tắc Golden:', ''.join(g59))
     if '£-Regular' in G:                                          # G61 cung trên £ mảnh
         rr = {w: pound_arc(G[f'£-{w}'], w) for w in ('Regular', 'Bold')}
@@ -2041,7 +2043,7 @@ def main():
             else: print('G68 © không dựng được')
         else: print('G68 © khung lạ')
     if HAIR_R[0] < 0.999:                                         # G54 trục HAIR cho nhóm không có luật nét mảnh riêng
-        for c in sorted(HT_SET - set('ÇçØøÐ%‰®')):                  # % ‰: G66 dựng với RING_T đã nhân HAIR
+        for c in sorted(HT_SET - set('ÇçØøÐ%‰®€')):                  # % ‰: G66 dựng với RING_T đã nhân HAIR
             if f'{c}-Regular' not in G: continue
             for w in ('Regular', 'Bold'): G[f'{c}-{w}'] = hair_thin(G[f'{c}-{w}'], HAIR_R[0], LINE_T[w]/HAIR_R[0])
             for w, t in TW.items(): G[f'{c}-{w}'] = lerp_d(G[f'{c}-Regular'], G[f'{c}-Bold'], t)
@@ -2053,6 +2055,22 @@ def main():
             if horn_compat(rr['Regular'], rr['Bold']):
                 for w in ('Regular', 'Bold'): G[f'4-{w}'] = rr[w]
                 for w, t in TW.items(): G[f'4-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
+    if '4-Regular' in G and '5-Regular' in G:                      # G70 số 4: thanh dày = thanh 5, mặt thanh cố định, móc như 5, xéo mảnh
+        cR = parse(G['4-Regular'])
+        if len(cR) == 2 and cR[0][1][0] == 'C' and cR[0][2][0] == 'L':
+            arm_ = cR[0][1][1][2][0] - cR[0][0][1][0][0]
+            t0_ = min(ps[-1][1] for k, ps in cR[1] if k in 'ML'); b0_ = min(p[1] for k, ps in cR[0] for p in ps if p[1] > 100)
+            tb_ = {w: 700.0 - parse(G[f'5-{w}'])[0][1][1][2][1] for w in ('Regular', 'Bold')}
+            top_ = (t0_ + b0_)/2 + tb_['Regular']/2
+            rr = {}
+            for w in ('Regular', 'Bold'):
+                d_ = four_diag(four_bar(G[f'4-{w}'], top_ - tb_[w], top_), LINE_T[w])
+                rr[w] = four_hook(d_, arm_, five_hook(G[f'5-{w}'])) if d_ else None
+            if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
+                for w in ('Regular', 'Bold'): G[f'4-{w}'] = rr[w]
+                for w, t in TW.items(): G[f'4-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
+                print('G70 số 4: thanh', {w: round(v, 1) for w, v in tb_.items()}, 'mặt', round(top_, 1), 'tay', round(arm_, 1))
+            else: print('G70 số 4 không dựng được')
     if '2-Regular' in G:                                          # G57 móc phải đế số 2 theo bản vẽ, lớn dần theo weight
         rr = {w: two_flare(G[f'2-{w}'], w) for w in ('Regular', 'Bold')}
         if horn_compat(rr['Regular'], rr['Bold']):
@@ -2956,6 +2974,80 @@ def copy_fix(dR, dW, k):
     for _, ps in c:
         for p in ps: p[0] += d/2                                        # căn giữa vòng
     return ' '.join(ring + [_reg_fmt(c)])
+
+# ---- G69 € (designer 29/11 duyệt): € = C Golden cùng weight (dời ngang cho mép phải = bản vẽ) + 2 thanh ngang LINE_T·BAR_K
+#      (vị trí tâm + hai đầu thanh theo bản vẽ) — Bold cũ: nét mảnh 68–77, thanh 71
+def euro_bars(src):
+    bars = []
+    for c in parse(src):
+        cur = None
+        for k, ps in c:
+            if k == 'L' and cur is not None and abs(cur[1] - ps[0][1]) < 0.01 and 200 < cur[1] < 520 and abs(cur[0] - ps[0][0]) > 60:
+                bars.append((round(cur[1], 2), min(cur[0], ps[0][0]), max(cur[0], ps[0][0])))
+            if ps: cur = ps[-1]
+    ys = sorted(set(b[0] for b in bars))
+    if len(ys) != 4: return None
+    return [((y0 + y1)/2, min(b[1] for b in bars if b[0] in (y0, y1)), max(b[2] for b in bars if b[0] in (y0, y1))) for y0, y1 in ((ys[0], ys[1]), (ys[2], ys[3]))]
+def euro_build(src, dC, t):
+    bs = euro_bars(src)
+    if not bs: return None
+    sh = max(p[0] for P in polys(parse(src)) for p in P) - max(p[0] for P in polys(parse(dC)) for p in P)
+    cs = parse(dC); seen = set()
+    for c in cs:
+        for k, ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p)); p[0] += sh
+    out = _pp(fmt(cs))
+    for cy, x0, x1 in bs: out = _op(out, _rect(x0, cy - t/2, x1, cy + t/2), pathops.PathOp.UNION)
+    out.convertConicsToQuads(); return merge_tiny(_pd(out))
+# ---- G70 số 4 (designer 29/11 duyệt, bản vẽ Figma 2437:3790): thanh ngang là NÉT DÀY = thanh đỉnh số 5, mặt thanh cố định theo Regular
+#      (đậm lên thanh dày xuống dưới — lòng không hẹp), đầu phải thanh cắt đứng + móc nhỏ như thanh số 5 (lật lên), nét xéo mảnh LINE_T
+def _long_L(d, dymin):
+    out = []
+    for c in parse(d):
+        cur = None
+        for k, ps in c:
+            if k == 'L' and cur is not None and abs(ps[0][1] - cur[1]) > dymin: out.append((tuple(cur), tuple(ps[0])))
+            if ps: cur = ps[-1]
+    return out
+def four_bar(d, yb, yt):
+    cs = parse(d)
+    t0 = min(ps[-1][1] for k, ps in cs[1] if k in 'ML'); b0 = min(p[1] for k, ps in cs[0] for p in ps if p[1] > 100)
+    dt = yt - t0; seen = set()
+    for p in cs[0][1][1]:
+        if p[1] > t0 + 0.01: p[1] += dt; seen.add(id(p))
+    for c in cs:
+        for k, ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p))
+                if abs(p[1] - b0) < 0.01: p[1] = yb
+                elif abs(p[1] - t0) < 0.01: p[1] = yt
+    return fmt(cs)
+def four_diag(d, T):
+    cs = parse(d)
+    if len(cs) != 2: return None
+    oe = [s for s in _long_L(fmt([cs[0]]), 300) if s[0][0] < s[1][0] and s[1][1] > s[0][1]]
+    if len(oe) != 1: return None
+    a, b = oe[0]; dx, dy = b[0] - a[0], b[1] - a[1]; n = math.hypot(dx, dy); nx, ny = dy/n, -dx/n
+    pts = [ps[-1] for k, ps in cs[1] if k in 'ML']; xs = max(p[0] for p in pts); yb = min(p[1] for p in pts)
+    ox, oy = a[0] + T*nx, a[1] + T*ny; xa = ox + (yb - oy)*dx/dy; yt = oy + (xs - ox)*dy/dx
+    for k, ps in cs[1]:
+        for p in ps:
+            if abs(p[1] - yb) < 0.01 and p[0] < xs - 0.01: p[0] = xa
+            elif abs(p[0] - xs) < 0.01 and p[1] > yb + 0.01: p[1] = yt
+    return fmt(cs)
+def five_hook(d5):
+    c = parse(d5)[0]; tip = c[0][1][0]; h1, h2, e = c[1][1]; L = tip[0] - e[0]; D = e[1] - tip[1]
+    return L, D, ((h2[0] - e[0])/L, (e[1] - h2[1])/D), ((h1[0] - e[0])/L, (e[1] - h1[1])/D)
+def four_hook(d, arm, hk):
+    L, D, (a1, b1), (a2, b2) = hk
+    cs = parse(d); c = cs[0]; st = c[0][1][0]; yt = st[1]; xs = st[0]
+    if c[1][0] != 'C' or c[2][0] != 'L': return None
+    xe = xs + arm; x0 = xe - L
+    c[1] = ('L', [[x0, yt]]); c.insert(2, ('C', [[x0 + a1*L, yt + b1*D], [x0 + a2*L, yt + b2*D], [xe, yt + D]])); c[3][1][0][0] = xe
+    return fmt(cs)
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
