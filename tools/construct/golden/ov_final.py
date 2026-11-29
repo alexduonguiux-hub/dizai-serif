@@ -11,5 +11,15 @@ for k, d in list(O.items()):
     if ch in '@§sš': d2 = GD.ov_align(d2)[0]
     d2 = GD.ov_curve(GD.ov_nodes(d2, ch)[0], ch)[0]
     if d2 != d: O[k] = d2; n += 1
+# G83b loe ngoài tay chéo sau ghép (compat có thể nới loe Regular → Bold không lớn dần): dựng lại Bold = Regular × ARM_D, M / SB nội suy
+kV = GD.ARM_D['Bold']/GD.ARM_D['Regular']; nf = []
+for ch in 'Vvwyýỳỷỹỵÿ':
+    if f'{ch}-Regular' not in O: continue
+    b_ = GD.v_outer(O[f'{ch}-Regular'], O[f'{ch}-Bold'], kV, 700.0 if ch == 'V' else 535.0)
+    if b_ and GD.horn_compat(O[f'{ch}-Regular'], b_):
+        O[f'{ch}-Bold'] = b_
+        for w, t in GD.TW.items(): O[f'{ch}-{w}'] = GD.lerp_d(O[f'{ch}-Regular'], b_, t)
+        nf.append(ch)
+print('G83b loe ngoài sau ghép:', ''.join(nf))
 json.dump(O, open(p, 'w'))
 print('G78 guide overshoot sau ghép:', n, 'glyph·weight')
