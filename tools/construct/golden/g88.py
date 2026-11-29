@@ -490,7 +490,7 @@ def build_weight(O, w, thin_t):
     """chữ gốc mới cho một master (Regular / Bold)"""
     N={}
     for ch in 'oe': N[ch]=GD.smooth_nodes_a(widen_round(O[f'{ch}-{w}'],DW))
-    N['c']=GD.smooth_nodes_a(widen_c(O[f'c-{w}'],DW))
+    N['c']=GD.smooth_nodes_a(c_term(widen_c(O[f'c-{w}'],DW)))
     for ch,sd in (('b',1),('p',1),('d',-1),('q',-1)): N[ch]=GD.smooth_nodes_a(widen_bowl(O[f'{ch}-{w}'],DW,sd))
     x0=remap(O['x-'+w],_sp_x(DW/2))[0]
     Px=_lai(HOOK_REF[w]['x'],LAI_THIN,LAI_THICK)
@@ -537,6 +537,37 @@ def widen_horn(d, old_o, dW):
                 if i==i_in: p[0]=cc+(p[0]-cc)*g
                 elif i==i_out: p[0]=p[0]+dW/2 if p[0]>x1 else cx+(p[0]-cx)*f
     return GD.fmt(cs)
+def c_term(d, kH=1.3, dx=15.0):
+    """G93 (designer 29/11 "điều chỉnh nét cắt của c để chân loe c rộng và lớn hơn", phương án B) — c: nhát cắt đứng ở hai đầu — kéo dài mặt cắt × kH (điểm trong trượt dọc), dời nhát cắt ra ngoài dx theo tiếp tuyến cung ngoài"""
+    cs=GD.parse(d); c=cs[0]; segs=[(k,ps) for k,ps in c if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]; m=len(segs)
+    xR=max(p[0] for p in st)
+    for i in range(1,m):
+        k,ps=segs[i]
+        if k!='L' or abs(st[i-1][0]-xR)>0.5 or abs(ps[0][0]-xR)>0.5: continue
+        a,b=st[i-1],ps[0]                                  # a → b: nhát cắt
+        # cung ngoài chạm a hoặc b: điểm nào gần đường đáy / đỉnh hơn (ngoài)
+        outer,inner=(a,b) if abs(a[1]-270)>abs(b[1]-270) else (b,a)
+        # tay nắm kề điểm ngoài (cung ngoài) và kề điểm trong (cung trong)
+        def nbh(p):
+            hs=[]
+            for kk,qs in segs:
+                if kk=='C':
+                    if qs[2] is p: hs.append(qs[1])
+                    if any(qs[0] is x for x in []): pass
+            for j in range(1,m):
+                kk,qs=segs[j]
+                if kk=='C' and st[j-1] is p: hs.append(qs[0])
+            return hs
+        ho=[h for h in nbh(outer)][0]; hi=[h for h in nbh(inner)][0]
+        # dời ra ngoài theo tiếp tuyến cung ngoài
+        tx,ty=outer[0]-ho[0],outer[1]-ho[1]; L=math.hypot(tx,ty); tx,ty=tx/L,ty/L
+        sdy=ty/tx*dx if tx else 0
+        H=abs(inner[1]-outer[1]); sg=1 if inner[1]>outer[1] else -1
+        outer[0]+=dx; outer[1]+=sdy; ho[0]+=dx*0.5; ho[1]+=sdy*0.5
+        ny=outer[1]+sg*H*kH; dyi=ny-inner[1]
+        inner[0]=outer[0]; inner[1]=ny; hi[0]+=dx*0.5; hi[1]+=dyi*0.6
+    return GD.fmt(cs)
+
 ACC = {'o':'òóôõöọỏốồổỗộơớờởỡợ','e':'èéêëẹẻẽếềểễệ','c':'ç','d':'đ','y':'ýỳỷỹỵÿ'}
 def _bb(P): return (min(p[0] for p in P),min(p[1] for p in P),max(p[0] for p in P),max(p[1] for p in P))
 def _accent(old_base, new_base, glyph):
@@ -582,7 +613,7 @@ def apply(O, TW, thin):
                 res[w]=r_
             else:
                 O.update({f'{a}-{w}':v for w,v in res.items()}); continue
-            fb={'ç':lambda d,w:widen_c(d,DW),'đ':lambda d,w:widen_bowl(d,DW,-1)}.get(a)
+            fb={'ç':lambda d,w:c_term(widen_c(d,DW)),'đ':lambda d,w:widen_bowl(d,DW,-1)}.get(a)
             if a in 'ơớờởỡợ': fb=lambda d,w:widen_horn(d,old[f'o-{w}'],DW)
             if fb:
                 rR=GD.smooth_nodes_a(fb(old[f'{a}-Regular'],'Regular')); rB=GD.smooth_nodes_a(fb(old[f'{a}-Bold'],'Bold'))
