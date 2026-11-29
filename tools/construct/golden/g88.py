@@ -1078,7 +1078,10 @@ def g102_one(ch, d):
         d=c_term(pw_shift(d,[(xL,-h),(xR-1,h)]))                    # + nhát cắt đầu nét như c (G93)
         # gạch dọc ngay giữa chữ (designer 29/11 "00A2 sao gạch dọc lại không ngay giữa"), giữ bề dày gạch
         cs=GD.parse(d); P1=[p for c in cs for _,ps in c for p in ps]
-        top=[p[0] for p in P1 if p[1]>560]; xl,xr=min(top),max(top); a_,b_=ink(d); cx=(a_+b_)/2
+        top=[p[0] for p in P1 if p[1]>560]; xl,xr=min(top),max(top)
+        # trục vòng c: x của điểm đỉnh vòng (điểm cao nhất ngoài gạch, y ≥ 540)
+        ring=[p for p in P1 if 530<p[1]<560 and not (xl-0.6<p[0]<xr+0.6)]
+        cx=max(ring,key=lambda p:p[1])[0] if ring else (lambda a_,b_:(a_+b_)/2)(*ink(d))
         seen=set()
         for p in P1:
             if id(p) in seen: continue
@@ -1097,3 +1100,19 @@ def apply_g102(O, TW):
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
         done.append(ch)
     return ''.join(done)
+
+# ---------- G102b ¢ = c mới ∪ gạch dọc ngay trục vòng c (designer 29/11 "vẫn chưa ngay giữa c"): trục = x đỉnh vòng c; gạch giữ bề dày, đầu trên / dưới như bản vẽ ----------
+def cent_from_c(dold, dc):
+    P0=[p for Q in GD.polys(GD.parse(dold)) for p in Q]
+    xb=sorted({round(p[0],2) for p in P0 if p[1]>560}); w0=xb[-1]-xb[0]
+    y1=max(p[1] for p in P0); y0=min(p[1] for p in P0)
+    Pc=[p for Q in GD.polys(GD.parse(dc)) for p in Q]; top=max(Pc,key=lambda p:p[1]); cx=top[0]
+    bar=GD.pathops.Path(); bar.moveTo(cx-w0/2,y0); bar.lineTo(cx+w0/2,y0); bar.lineTo(cx+w0/2,y1); bar.lineTo(cx-w0/2,y1); bar.close()
+    out=GD._op(GD._pp(dc),bar,GD.pathops.PathOp.UNION); out.convertConicsToQuads()
+    return GD._pd(out)
+def apply_g102b(O, TW):
+    rr={w:cent_from_c(O[f'¢-{w}'],O[f'c-{w}']) for w in ('Regular','Bold')}
+    if not GD.horn_compat(rr['Regular'],rr['Bold']): return False
+    for w in ('Regular','Bold'): O[f'¢-{w}']=rr[w]
+    for w,t in TW.items(): O[f'¢-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+    return True
