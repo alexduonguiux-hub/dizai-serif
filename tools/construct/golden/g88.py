@@ -112,6 +112,16 @@ def drop_collinear(d, deg=1.0):
                     if abs((a2-a1+math.pi)%(2*math.pi)-math.pi)<math.radians(deg) and math.dist(o,J)>20: hit=j1; break
             if hit is None: break
             del c[hit]
+        # điểm đầu đường viền (M) thẳng hàng giữa đoạn đóng L (về M) và đoạn L đầu: dời M sang điểm kế, bỏ đoạn L đầu
+        segs=[(j,k,ps) for j,(k,ps) in enumerate(c) if k in 'LC']
+        if len(segs)>3 and segs[0][1]=='L' and segs[-1][1]=='L' and segs[-2][1]=='L':
+            P0=c[0][1][0]; P1=segs[0][2][0]; Pn=segs[-2][2][0]; Pc=segs[-1][2][0]
+            if math.dist(Pc,P0)<0.01 and math.dist(Pn,P0)>20 and math.dist(P0,P1)>20:
+                a1=math.atan2(P0[1]-Pn[1],P0[0]-Pn[0]); a2=math.atan2(P1[1]-P0[1],P1[0]-P0[0])
+                if abs((a2-a1+math.pi)%(2*math.pi)-math.pi)<math.radians(deg):
+                    c[0]=('M',[[P1[0],P1[1]]]); del c[segs[0][0]]
+                    segs=[(j,k,ps) for j,(k,ps) in enumerate(c) if k in 'LC']
+                    segs[-1][2][0][:]=[P1[0],P1[1]]
     return GD.fmt(cs)
 
 def side_inner_params(d, top):
