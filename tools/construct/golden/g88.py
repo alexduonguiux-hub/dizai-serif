@@ -672,3 +672,51 @@ def apply_g91(O):
         if key.rsplit('-',1)[0] in G91_CH:
             d=straighten_outer(O[key],(0.0,))[0]; O[key]=drop_collinear(no_hook(d,(0.0,),lambda f:f['T'][1]<1)[0]); n+=1
     return n
+
+# ---------- G92 độ xoè chân loe nét mảnh chữ hoa = X (designer 29/11 "kiểm tra kích thước độ xoè của chân loe nét mỏng") ----------
+def flare_spread(d, tgt, thin_max=60.0, Hmin=90.0):
+    """chuỗi cung loe nét mảnh (như stem_flare_up): mũi dời ngang để khoảng mũi ↔ mép nét kéo dài = tgt; điểm trong chuỗi giãn ngang quanh mép nét"""
+    cs=GD.parse(d); n=0; ref=GD.fmt(cs)
+    for c in cs:
+        segs=[(kk,ps) for kk,ps in c if ps]; m=len(segs)
+        st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+        for i in range(m):
+            tip=st[i]
+            if not any(abs(tip[1]-L)<0.6 for L in FL_LINES): continue
+            for dr in (1,-1):
+                chain=[]; j=i
+                while True:
+                    sj=j+1 if dr>0 else j
+                    if sj<1 or sj>=m or segs[sj][0]!='C' or len(chain)>=2: break
+                    chain.append(sj); j=j+1 if dr>0 else j-1
+                if not chain: continue
+                nxt=j+1 if dr>0 else j
+                if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
+                J=st[j]; q=st[nxt] if dr>0 else st[nxt-1]
+                if math.dist(J,q)<40 or not (Hmin<abs(J[1]-tip[1])<260) or abs(J[0]-tip[0])<4: continue
+                if (q[1]-J[1])*(J[1]-tip[1])<=0 or abs(q[1]-J[1])<30: continue
+                b=(q[0]-J[0])/(q[1]-J[1])
+                yy=J[1]+20*(1 if q[1]>J[1] else -1); xe=J[0]+b*(yy-J[1])
+                sp=[s_ for s_ in spans(ref,yy) if s_[0]-2<=xe<=s_[1]+2]
+                t_=(sp[0][1]-sp[0][0])*math.cos(math.atan(b)) if sp else 0
+                if not (0<t_<thin_max): continue
+                xe0=J[0]+b*(tip[1]-J[1]); cur=tip[0]-xe0
+                if abs(cur)<1: continue
+                f=tgt/abs(cur); pts=[]
+                for sj in chain:
+                    for p in segs[sj][1]:
+                        if p is J or any(p is x for x in pts): continue
+                        pts.append(p)
+                for p in pts:
+                    xl_=J[0]+b*(p[1]-J[1]); p[0]=xl_+(p[0]-xl_)*f
+                n+=1
+    return GD.fmt(cs),n
+G92_CH = 'AÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÄÅMNÑVW'
+def apply_g92(O, TW, Xr, Xb):
+    n=0
+    for key in list(O):
+        ch,w=key.rsplit('-',1)
+        if ch not in G92_CH: continue
+        t=Xr if w=='Regular' else Xb if w=='Bold' else Xr+(Xb-Xr)*TW[w]
+        O[key],m=flare_spread(O[key],t); n+=m
+    return n
