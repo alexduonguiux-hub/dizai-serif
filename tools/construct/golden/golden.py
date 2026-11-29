@@ -3904,6 +3904,124 @@ def v_outer(dR, dB, k, top=700.0):
         n += 1
     return fmt(cs) if n else None
 
+# ---- G84 loe ngoài tay chéo X Y x (+ chữ có dấu) + đầu nét giữa w (designer 29/11 "chân loe nét mỏng w thường nhỏ hơn v. x X Y các chân loe
+#      cảm giác mất nét loe ngoài"): mũi thẳng (chéo → mũi → mép ngang) được chèn loe ngoài theo loe V / v cùng weight (nét mảnh = tay mảnh,
+#      nét dày = tay dày); w: đoạn vát đầu nét giữa → móc cong như móc trong tay mảnh v; loe trái w = loe trái v
+def flare_params(d, top):
+    """từ V / v: loe ngoài trái (tay dày) + phải (tay mảnh): H, spread, tay nắm chuẩn hoá theo H (hướng chéo / hướng mũi)"""
+    xl=lambda o,J,y: o[0]+(J[0]-o[0])*(y-o[1])/(J[1]-o[1])
+    out={}
+    fl=sorted([f for f in _vx_inner(d,ytips=(0.0,top)) if not f['inner'] and abs(f['T'][1]-top)<0.6],key=lambda f:f['T'][0])
+    cs=parse(d)
+    for name,f in zip(('thick','thin'),fl):
+        o,J,T=f['other'],f['J'],f['T']; H=abs(T[1]-J[1]); sp=abs(T[0]-xl(o,J,T[1]))
+        c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; ps=segs[f['i']][1]
+        hJ,hT=(ps[0],ps[1]) if f['tip_end'] else (ps[1],ps[0])
+        lJ=math.dist(hJ,J)/H
+        e=(T[0]-hT[0],T[1]-hT[1]); lT=math.hypot(*e)/H; ang=math.atan2(abs(e[1]),abs(e[0]))
+        out[name]=dict(H=H,sp=sp,lJ=lJ,lT=lT,ang=ang)
+    return out
+def add_outer(d, P, ytops, cx=None):
+    """mũi thẳng (đường chéo L → mũi → mép ngang L) chưa có loe ngoài: chèn loe theo P[thin|thick]"""
+    cs=parse(d); allp=[p for Q in polys(cs) for p in Q]; cxx=(min(p[0] for p in allp)+max(p[0] for p in allp))/2 if cx is None else cx
+    n=0
+    for c in cs:
+        changed=True
+        while changed:
+            changed=False
+            segs=[(k,ps) for k,ps in c if k in 'LC']; m=len(segs)
+            st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+            for i in range(m):
+                k,ps=segs[i]; T=ps[-1]; o=st[i]
+                if k!='L' or not any(abs(T[1]-yt)<0.6 for yt in ytops): continue
+                if math.dist(o,T)<150 or abs(o[0]-T[0])<20 or abs(o[1]-T[1])<100: continue
+                nk,nps=segs[(i+1)%m]; P2=nps[-1]
+                if nk!='L' or abs(P2[1]-T[1])>0.6: continue
+                if abs(T[0]-cxx) < abs(P2[0]-cxx): continue           # mũi trong (đã có móc trong)
+                # loại nét: bề ngang nét dọc chéo ở 120 u dưới mũi
+                sg=1 if T[1]>o[1] else -1; yy=T[1]-sg*120
+                sp_=[b-a for a,b in _hspans(fmt([c]),yy) if a-2<=o[0]+(T[0]-o[0])*(yy-o[1])/(T[1]-o[1])<=b+2]
+                typ='thick' if sp_ and sp_[0]>75 else 'thin'
+                q=P[typ]; H=q['H']
+                ud=(T[0]-o[0],T[1]-o[1]); L=math.hypot(*ud); u=(ud[0]/L,ud[1]/L)
+                t=(T[1]-sg*H-o[1])/(T[1]-o[1]); J=[o[0]+(T[0]-o[0])*t, T[1]-sg*H]
+                sx=1 if T[0]>P2[0] else -1
+                Tn=[T[0]+sx*q['sp'],T[1]]
+                hJ=[J[0]+u[0]*q['lJ']*H, J[1]+u[1]*q['lJ']*H]
+                e=(sx*math.cos(q['ang']), sg*math.sin(q['ang']))
+                hT=[Tn[0]-e[0]*q['lT']*H, Tn[1]-e[1]*q['lT']*H]
+                # sửa: L o→J, chèn C J→Tn
+                idx=[j for j,(kk,_) in enumerate(c) if kk in 'LC'][i]
+                c[idx]=('L',[J]); c.insert(idx+1,('C',[hJ,hT,Tn]))
+                n+=1; changed=True; break
+            if changed: continue
+            # chiều ngược: mép ngang L → mũi T → đường chéo L (T là điểm đầu đoạn chéo)
+            for i in range(m):
+                k,ps=segs[i]; T=ps[-1]
+                nk,nps=segs[(i+1)%m]; o=nps[-1]; P2=st[i]
+                if k!='L' or nk!='L' or not any(abs(T[1]-yt)<0.6 for yt in ytops) or abs(P2[1]-T[1])>0.6: continue
+                if math.dist(o,T)<150 or abs(o[0]-T[0])<20 or abs(o[1]-T[1])<100: continue
+                if abs(T[0]-cxx) < abs(P2[0]-cxx): continue
+                sg=1 if T[1]>o[1] else -1; yy=T[1]-sg*120
+                sp_=[b-a for a,b in _hspans(fmt([c]),yy) if a-2<=o[0]+(T[0]-o[0])*(yy-o[1])/(T[1]-o[1])<=b+2]
+                typ='thick' if sp_ and sp_[0]>75 else 'thin'
+                q=P[typ]; H=q['H']
+                ud=(T[0]-o[0],T[1]-o[1]); L=math.hypot(*ud); u=(ud[0]/L,ud[1]/L)
+                t=(T[1]-sg*H-o[1])/(T[1]-o[1]); J=[o[0]+(T[0]-o[0])*t, T[1]-sg*H]
+                sx=1 if T[0]>P2[0] else -1
+                e=(sx*math.cos(q['ang']), sg*math.sin(q['ang']))
+                hJ=[J[0]+u[0]*q['lJ']*H, J[1]+u[1]*q['lJ']*H]
+                # T dịch ra ngoài (T là điểm cuối mép ngang — cũng có thể là điểm M)
+                T[0]=T[0]+sx*q['sp']
+                hT=[T[0]-e[0]*q['lT']*H, T[1]-e[1]*q['lT']*H]
+                idx=[j for j,(kk,_) in enumerate(c) if kk in 'LC'][(i+1)%m]
+                c[idx]=('C',[hT,hJ,J]); c.insert(idx+1,('L',[list(o)]))
+                n+=1; changed=True; break
+    return fmt(cs),n
+def inner_params(d, top):
+    """móc trong tay mảnh (phải) của v: H, lJ, lT, ang"""
+    fl=[f for f in _vx_inner(d,ytips=(0.0,top)) if f['inner'] and abs(f['T'][1]-top)<0.6]
+    f=max(fl,key=lambda f:f['T'][0]); cs=parse(d); c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; ps=segs[f['i']][1]
+    J,T=f['J'],f['T']; H=abs(T[1]-J[1]); hJ,hT=(ps[0],ps[1]) if f['tip_end'] else (ps[1],ps[0])
+    e=(T[0]-hT[0],T[1]-hT[1])
+    return dict(H=H,lJ=math.dist(hJ,J)/H,lT=math.hypot(*e)/H,ang=math.atan2(abs(e[1]),abs(e[0])))
+def w_mid(d, q, top=535.0):
+    """w: đầu nét giữa — đoạn vát thẳng (chéo → vát → mũi) thành móc loe cong như móc trong tay mảnh v"""
+    cs=parse(d); n=0
+    for c in cs:
+        segs=[(k,ps) for k,ps in c if k in 'LC']; m=len(segs); st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        for i in range(m):
+            (k1,a),(k2,b)=segs[i],segs[(i+1)%m]
+            if k1!='L' or k2!='L': continue
+            o=st[i]; B=a[0]; T=b[0]
+            if abs(T[1]-top)>0.6 or not (top-160<B[1]<top-40) or o[1]>B[1]-150: continue
+            # B: đỉnh đường chéo, T: mũi; vát B→T đổi hướng
+            H=q['H']; ud=(B[0]-o[0],B[1]-o[1]); L=math.hypot(*ud); u=(ud[0]/L,ud[1]/L)
+            yJ=T[1]-H; t=(yJ-o[1])/(B[1]-o[1]); J=[o[0]+(B[0]-o[0])*t, yJ]
+            xl=o[0]+(B[0]-o[0])*(T[1]-o[1])/(B[1]-o[1]); sx=1 if T[0]>=xl else -1
+            e=(sx*math.cos(q['ang']), math.sin(q['ang']))
+            hJ=[J[0]+u[0]*q['lJ']*H, J[1]+u[1]*q['lJ']*H]; hT=[T[0]-e[0]*q['lT']*H, T[1]-e[1]*q['lT']*H]
+            idx=[j for j,(kk,_) in enumerate(c) if kk in 'LC']
+            c[idx[i]]=('L',[J]); c[idx[(i+1)%m]]=('C',[hJ,hT,list(T)])
+            n+=1; break
+        if n: continue
+        # chiều ngược: mép ngang → mũi T → vát → B → chéo
+        segs=[(k,ps) for k,ps in c if k in 'LC']; m=len(segs); st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        for i in range(m):
+            (k0,a0),(k1,a),(k2,b)=segs[i],segs[(i+1)%m],segs[(i+2)%m]
+            if k0!='L' or k1!='L' or k2!='L': continue
+            T=a0[0]; B=a[0]; o=b[0]
+            if abs(T[1]-top)>0.6 or not (top-160<B[1]<top-40) or o[1]>B[1]-150 or abs(st[i][1]-top)>0.6: continue
+            H=q['H']; ud=(o[0]-B[0],o[1]-B[1]); L=math.hypot(*ud); u=(-ud[0]/L,-ud[1]/L)    # hướng lên dọc chéo
+            yJ=T[1]-H; t=(yJ-o[1])/(B[1]-o[1]); J=[o[0]+(B[0]-o[0])*t, yJ]
+            xl=o[0]+(B[0]-o[0])*(T[1]-o[1])/(B[1]-o[1]); sx=1 if T[0]>=xl else -1
+            e=(sx*math.cos(q['ang']), math.sin(q['ang']))
+            hJ=[J[0]+u[0]*q['lJ']*H, J[1]+u[1]*q['lJ']*H]; hT=[T[0]-e[0]*q['lT']*H, T[1]-e[1]*q['lT']*H]
+            idx=[j for j,(kk,_) in enumerate(c) if kk in 'LC']
+            c[idx[(i+1)%m]]=('C',[hT,hJ,J])
+            n+=1; break
+    return fmt(cs),n
+
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
     smooth = []                                                   # nút liền tiếp tuyến (< 2°) có một phía là đoạn thẳng: nắn lại tay nắm sau khi dời
