@@ -2083,6 +2083,37 @@ def main():
             for w in ('Regular', 'Bold'): G[f'3-{w}'] = rr[w]
             for w, t in TW.items(): G[f'3-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
         else: print('G53 số 3: R / B lệch cấu trúc')
+    nA = []                                                       # G72 chân loe A (cả chữ có dấu)
+    for ch in 'AÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÄÅ':
+        if f'{ch}-Regular' not in G: continue
+        rr = {w: foot_g2(G[f'{ch}-{w}']) for w in ('Regular', 'Bold')}
+        if all(v[1] == 1 for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
+            for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w][0]
+            for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
+            nA.append(ch)
+    print('G72 chân loe A:', ''.join(nA))
+    nY = []                                                       # G73 móc y (cả chữ có dấu, dời theo độ lệch nét chéo)
+    def _yxo(d):
+        c = parse(d)[0]; segs = [(k, ps) for k, ps in c if k != 'Z']; st = [segs[0][1][0]] + [ps[-1] for k, ps in segs[1:]]
+        oi = [i for i in range(1, len(segs)) if segs[i][0] == 'L' and st[i-1][1] < -50 and segs[i][1][0][1] > 100]
+        if not oi: return None
+        O0, O1 = st[oi[0]-1], segs[oi[0]][1][0]; return O0[0] + (-160.8 - O0[1])*(O1[0] - O0[0])/(O1[1] - O0[1])
+    for ch in 'yýỳỷỹỵÿ':
+        if f'{ch}-Regular' not in G: continue
+        rr = {}
+        for w, tk in (('Regular', 90.6), ('Bold', 109.0)):
+            try:
+                cs_ = parse(G[f'{ch}-{w}']); bi = [i for i, c in enumerate(cs_) if min(p[1] for _, ps in c for p in ps) < -190 and max(p[1] for _, ps in c for p in ps) > 400]
+                if len(bi) != 1: raise ValueError
+                body = fmt([cs_[bi[0]]]); ref = fmt([c for c in parse(G[f'y-{w}']) if min(p[1] for _, ps in c for p in ps) < -190 and max(p[1] for _, ps in c for p in ps) > 400])
+                dx_ = _yxo(body) - _yxo(ref) if ch != 'y' else 0.0
+                rr[w] = ' '.join([fmt([c]) for i, c in enumerate(cs_) if i != bi[0]] + [y_hook(body, tk, dx_)])
+            except Exception as e_: rr[w] = None
+        if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
+            for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w]
+            for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
+            nY.append(ch)
+    print('G73 móc y:', ''.join(nY))
     json.dump(G, open(os.path.join(OUT, 'outlines.json'), 'w'))
     print('G6 lòng giãn:', {f'{b}-{w}': round(k, 3) for (b, w), k in RINGK.items()})
     print('golden:', len(G), 'glyph ·', len(low), 'ký tự chữ thường nâng x-height', XH0, '→', XH1, '· loe phóng', NF, '· nút nét mảnh dời', NT)
@@ -3126,6 +3157,77 @@ def four_smooth(d):
     new=seq[:io]+[('C',[tuple(p1),tuple(p2),B[2]])]+seq[io+2:ii]+[('C',[tuple(q1),tuple(q2),C2[2]])]+seq[ii+2:]
     s=''.join(k+' '.join('%.2f %.2f'%p for p in ps) for k,ps in new)+'Z'
     return s,(e1,e2)
+
+# ---- G72 chân loe nét dày A (designer 29/11 "lại lỗi đường cong ngoài chỗ chân loe nét dày của chữ A"): đoạn chéo → 2 cung → mép đáy
+#      thay bằng MỘT cung: hai tay nắm đầu nằm trên đường chéo (độ cong = 0 tại chỗ nối — hết khuỷu), giữ mũi và hướng mũi, trượt nút lên ≤ 100 u
+def foot_g2(d, ymax=130.0):
+    cs=parse(d); nfix=0
+    for c in cs:
+        idx=[j for j,(k,ps) in enumerate(c) if k in 'LC']; n=len(idx)
+        if n<4: continue
+        stp=lambda a: c[idx[a-1]][1][-1] if a>0 else c[0][1][0]
+        for a in range(n):
+            j0,j1,j2,j3=[idx[(a+i)%n] for i in range(4)]
+            if not (c[j0][0]=='L' and c[j1][0]=='C' and c[j2][0]=='C' and c[j3][0]=='L'): continue
+            A_=stp(a); P0=c[j0][1][-1]; T=c[j2][1][-1]; E=c[j3][1][-1]
+            if not (math.dist(A_,P0)>100 and 12<math.degrees(math.atan2(abs(P0[0]-A_[0]),abs(P0[1]-A_[1])))<60): continue
+            if not (abs(T[1]-E[1])<0.6 and abs(T[1])<0.6 and P0[1]<ymax): continue
+            u=[P0[0]-A_[0],P0[1]-A_[1]]; L=math.hypot(*u); u=[u[0]/L,u[1]/L]
+            h=c[j2][1][1]; e=[T[0]-h[0],T[1]-h[1]]; Le=math.hypot(*e); e=[e[0]/Le,e[1]/Le]
+            best=None
+            for sl in [x*5.0 for x in range(0,21)]:
+                N=[P0[0]-u[0]*sl,P0[1]-u[1]*sl]
+                # giao: N + s u = T - t e
+                det=u[0]*e[1]-u[1]*e[0]
+                if abs(det)<1e-9: continue
+                rx,ry=T[0]-N[0],T[1]-N[1]
+                s=(rx*e[1]-ry*e[0])/det; t=(u[0]*ry-u[1]*rx)/det
+                if s<=5 or t<=5: continue
+                X=[N[0]+u[0]*s,N[1]+u[1]*s]
+                for fa in [x/20 for x in range(4,18)]:
+                    for fb in [x/20 for x in range(10,21)]:
+                        p2=[T[0]-e[0]*t*fb,T[1]-e[1]*t*fb]   # trên tiếp tuyến mũi (fb=1 → đúng giao điểm, κ0=0)
+                        p1=[N[0]+u[0]*s*fa,N[1]+u[1]*s*fa]
+                        q=[N,p1,p2,T]; ks=[_kap(q,i/40) for i in range(41)]
+                        if min(ks)*max(ks)<0: continue
+                        r=1/max(abs(x) for x in ks); k0=abs(ks[0])
+                        sc=sum((ks[i+1]-ks[i])**2 for i in range(40))
+                        km=max(abs(x) for x in ks); key=(0 if k0<=0.25*km else 1, -r+sl*0.05, sc)
+                        if best is None or key<best[0]: best=(key,N,p1,p2,r)
+            if not best: continue
+            _,N,p1,p2,r=best
+            P0o=c[j0][1][-1]; P0o[0],P0o[1]=N[0],N[1]
+            c[j1]=('C',[p1,p2,T]); del c[j2]
+            nfix+=1; break
+    return fmt(cs),nfix
+
+# ---- G73 móc y theo mẫu designer 29/11: mép trái đứng, góc dưới-trái vát, đáy tròn nối tiếp tuyến vào mép ngoài nét chéo; lòng móc cong lên
+#      thành mũi nhọn ở mép trái; đáy móc dày 90.6 (Regular) / 109 (Bold), nét chéo giữ nguyên
+Y_DESC = -200.8
+def y_hook(d,thick,dx=0.0,XL=27.3,TIPY=-23.7,CUT=(46.0,18.4),BX=103.2,JOY=-160.8,LOWDX=37.4):
+    c=parse(d)[0]; segs=[(k,[tuple(p) for p in ps]) for k,ps in c if k!='Z']
+    st=[segs[0][1][0]]+[ps[-1] for k,ps in segs[1:]]
+    oi=[i for i in range(1,len(segs)) if segs[i][0]=='L' and st[i-1][1]<-50 and segs[i][1][0][1]>100][0]
+    O0,O1=st[oi-1],segs[oi][1][0]
+    ii=[i for i in range(1,len(segs)) if segs[i][0]=='L' and segs[i][1][0][1]<-100 and st[i-1][1]>0][0]
+    I0,I1=st[ii-1],segs[ii][1][0]
+    xo=lambda y: O0[0]+(y-O0[1])*(O1[0]-O0[0])/(O1[1]-O0[1])
+    xi=lambda y: I0[0]+(y-I0[1])*(I1[0]-I0[0])/(I1[1]-I0[1])
+    u=(O1[0]-O0[0],O1[1]-O0[1]); Lu=math.hypot(*u); u=(u[0]/Lu,u[1]/Lu)
+    v=(I1[0]-I0[0],I1[1]-I0[1]); Lv=math.hypot(*v); v=(v[0]/Lv,v[1]/Lv)
+    XL=XL+dx; BX=BX+dx
+    tip=(XL,TIPY); l0=(XL,Y_DESC+CUT[1]+5.5); ce=(XL+CUT[0],l0[1]-CUT[1])
+    cd=(CUT[0]/math.hypot(*CUT),-CUT[1]/math.hypot(*CUT))
+    B=(BX,Y_DESC); Jo=(xo(JOY),JOY)
+    lowy=Y_DESC+thick; jiy=lowy+20.7; Ji=(xi(jiy),jiy); low=(Ji[0]-LOWDX,lowy)
+    f=lambda *p:' '.join('%.2f %.2f'%q for q in p)
+    kb=0.55*(Jo[0]-B[0])
+    s=(f"M{f(tip)}L{f(l0)}L{f(ce)}C{f((ce[0]+cd[0]*15,ce[1]+cd[1]*15),(B[0]-15,Y_DESC),B)}"
+       f"C{f((B[0]+kb,Y_DESC),(Jo[0]-u[0]*25,Jo[1]-u[1]*25),Jo)}")
+    s+=''.join(k+' '.join('%.2f %.2f'%p for p in ps) for k,ps in segs[oi:ii])
+    s+=(f"L{f(Ji)}C{f((Ji[0]+v[0]*10,Ji[1]+v[1]*10),(low[0]+14,lowy),low)}"
+        f"C{f((low[0]-40,lowy),(tip[0]+0.57*45,tip[1]-0.82*45),tip)}Z")
+    return s
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
