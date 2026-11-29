@@ -2060,7 +2060,7 @@ def main():
         for w in ('Regular', 'Bold'):
             sp_ = _hspans(G[f'4-{w}'], 100.0); ft_ = four_foot(G[f'4-{w}'])
             if len(sp_) != 1 or not ft_: rr[w] = None; continue
-            rr[w] = four_open(sp_[0][0], sp_[0][1], ft_, LINE_T[w], LINE_T[w]*BAR_K, ARM_D[w]/ARM_D['Regular'])
+            rr[w] = four_smooth(four_open(sp_[0][0], sp_[0][1], ft_, LINE_T[w], LINE_T[w]*BAR_K, ARM_D[w]/ARM_D['Regular']))[0]
         if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
             for w in ('Regular', 'Bold'): G[f'4-{w}'] = rr[w]
             for w, t in TW.items(): G[f'4-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
@@ -3076,6 +3076,55 @@ def four_foot(d):
             if k == 'C' and abs(ps[-1][1] - 69.8) < 0.01: return s
         if k == 'L' and abs(ps[0][1] - 69.8) < 0.01: on = True
     return None
+
+# ---- G71c số 4: mỗi mép nhánh trái = MỘT cubic (fit từ 2 cubic bản vẽ, giữ hướng tiếp tuyến 2 đầu) — độ cong liền, hết tay nắm 0 ở hai đầu (designer 29/11 "chỗ cong cần smooth thêm")
+import numpy as np
+def _f4_bez(p0,p1,p2,p3,t):
+    t=np.asarray(t)[:,None]; return (1-t)**3*p0+3*(1-t)**2*t*p1+3*(1-t)*t*t*p2+t**3*p3
+def _f4_fit1(pts,d0,d1):
+    """một cubic qua 2 đầu, hướng tiếp tuyến cố định d0 (tại đầu), d1 (tại cuối, hướng vào), tối ưu độ dài tay nắm"""
+    P=np.array(pts); p0,p3=P[0],P[-1]; d0=np.array(d0)/np.hypot(*d0); d1=np.array(d1)/np.hypot(*d1)
+    L=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; t=L/L[-1]
+    a=b=L[-1]/3
+    for _ in range(30):
+        B0=(1-t)**3;B1=3*(1-t)**2*t;B2=3*(1-t)*t*t;B3=t**3
+        base=np.outer(B0+B1,p0)+np.outer(B2+B3,p3)
+        A=np.c_[ (B1[:,None]*d0).reshape(-1,1) if False else np.r_[B1*d0[0],B1*d0[1]], np.r_[B2*d1[0],B2*d1[1]] ]
+        y=np.r_[P[:,0]-base[:,0],P[:,1]-base[:,1]]
+        (a,b),*_=np.linalg.lstsq(A,y,rcond=None)
+        p1=p0+a*d0; p2=p3+b*d1
+        # reparam: chiếu điểm lên đường cong (Newton 1 bước)
+        Q=_f4_bez(p0,p1,p2,p3,t); dq=3*((1-t)**2)[:,None]*(p1-p0)+6*((1-t)*t)[:,None]*(p2-p1)+3*(t**2)[:,None]*(p3-p2)
+        t=np.clip(t-((Q-P)*dq).sum(1)/((dq*dq).sum(1)+1e-9),0,1); t[0]=0;t[-1]=1
+    err=np.abs(np.hypot(*(_f4_bez(p0,p1,p2,p3,t)-P).T)).max()
+    return p1,p2,err
+def _f4_sample(segs,n=60):
+    out=[]
+    for p0,p1,p2,p3 in segs:
+        out+=list(_f4_bez(np.array(p0),np.array(p1),np.array(p2),np.array(p3),np.linspace(0,1,n))[:-1])
+    out.append(np.array(segs[-1][3])); return out
+def four_smooth(d):
+    c=parse(d)[0]
+    # tìm 2 C của mép ngoài (sau L(0,bt)) và 2 C mép trong (sau L top)
+    seq=[(k,[tuple(p) for p in ps]) for k,ps in c if k!='Z']
+    idx=[i for i,(k,ps) in enumerate(seq) if k=='C']
+    # mép ngoài: 2 C liên tiếp bắt đầu tại điểm x=0
+    for j in range(len(seq)-1):
+        if seq[j][0]=='L' and abs(seq[j][1][0][0])<0.01 and seq[j+1][0]=='C' and seq[j+2][0]=='C': io=j+1; break
+    st=seq[io-1][1][-1]; A=seq[io][1]; B=seq[io+1][1]
+    outer=[(st,A[0],A[1],A[2]),(A[2],B[0],B[1],B[2])]
+    d0=np.subtract(A[1],st) if math.dist(A[0],st)<0.01 else np.subtract(A[0],st)
+    d1=np.subtract(B[0],B[2]) if math.dist(B[1],B[2])<0.01 else np.subtract(B[1],B[2])
+    p1,p2,e1=_f4_fit1(_f4_sample(outer),d0,d1)
+    ii=io+3                     # sau L(top inner)
+    st2=seq[ii-1][1][-1]; C1=seq[ii][1]; C2=seq[ii+1][1]
+    inner=[(st2,C1[0],C1[1],C1[2]),(C1[2],C2[0],C2[1],C2[2])]
+    e0=np.subtract(C1[1],st2) if math.dist(C1[0],st2)<0.01 else np.subtract(C1[0],st2)
+    e1d=np.subtract(C2[0],C2[2]) if math.dist(C2[1],C2[2])<0.01 else np.subtract(C2[1],C2[2])
+    q1,q2,e2=_f4_fit1(_f4_sample(inner),e0,e1d)
+    new=seq[:io]+[('C',[tuple(p1),tuple(p2),B[2]])]+seq[io+2:ii]+[('C',[tuple(q1),tuple(q2),C2[2]])]+seq[ii+2:]
+    s=''.join(k+' '.join('%.2f %.2f'%p for p in ps) for k,ps in new)+'Z'
+    return s,(e1,e2)
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
