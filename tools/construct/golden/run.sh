@@ -9,6 +9,7 @@ export DIZAI_FAMILY="AnNam Golden" DIZAI_PS=AnNamGolden DIZAI_XH=535
 python3 golden/golden.py
 DIZAI_RTOL=1.5 DIZAI_CTOL=0.3 python3 compat_masters.py | grep '^compat'   # ghép cấu trúc R / B + liền tiếp tuyến khi nội suy (S18, S25…)
 python3 golden/post_compat.py
+python3 golden/ov_final.py
 cp $R/out/construct/ref_ratios.json $DIZAI_OUT/
 DIZAI_TREF=../../out/construct/outlines.json python3 spacing.py | tail -3
 echo "== QA"
@@ -20,6 +21,7 @@ HO=$R/out/golden_hair; mkdir -p $HO
 GOLDEN_OUT=$HO DIZAI_HAIR=16 python3 golden/golden.py | grep '^HAIR'
 DIZAI_OUT=$HO DIZAI_RTOL=1.5 DIZAI_CTOL=0.3 python3 compat_masters.py | grep '^compat' | cut -c1-120
 DIZAI_OUT=$HO python3 golden/post_compat.py > /dev/null
+DIZAI_OUT=$HO python3 golden/ov_final.py
 DIZAI_HAIR_OUT=$HO DIZAI_HAIR=16 python3 hair_export.py
 PV_OUT=$DIZAI_OUT PV_OUTI=$DIZAI_OUTI PV_FONTS=$DIZAI_FONTS PV_PS=AnNamGolden PV_NAME="AnNam Golden" PV_HTML=annam-golden.html PV_XH=535 PV_GUIDES=0 python3 preview_html.py | cut -c1-120
 python3 qa_dirs.py $DIZAI_OUT/outlines.json
