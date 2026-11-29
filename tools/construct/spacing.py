@@ -366,6 +366,9 @@ def main():
             if x not in ('Regular', 'Bold'): kerning[x]['exc'][key] = round(r + (b - r)*TW[x], 2)
     print('ngoại lệ tương thích variable:', len(keys), 'cặp · nới ở R / B:', nb)
     spacing = {x: spacing[x] for x in WEIGHTS}; kerning = {x: kerning[x] for x in WEIGHTS}
+    for x in WEIGHTS:                                                  # S22 ; đồng bộ : (designer 29/11 "kiểm tra lại dấu ; và : cho đồng bộ"):
+        if ':' in spacing[x] and ';' in spacing[x]:                    # cùng lề trái + bề ngang → chấm trên 2 dấu thẳng hàng
+            spacing[x][';'] = dict(spacing[x][';'], dx=spacing[x][':']['dx'], adv=spacing[x][':']['adv'])
     json.dump(spacing, open(os.path.join(OUT, 'spacing.json'), 'w'), ensure_ascii=False)
     json.dump(kerning, open(os.path.join(OUT, 'kerning.json'), 'w'), ensure_ascii=False)
 
