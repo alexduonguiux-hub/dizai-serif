@@ -2184,6 +2184,14 @@ def main():
             for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
             n82.append(ch)
     print('G82 móc trong V X Y:', ''.join(n82))
+    if 'V-Regular' in G:                                          # G83 loe ngoài tay mảnh V Bold theo Regular
+        kV = ARM_D['Bold']/ARM_D['Regular']
+        for ch in 'V':
+            b_ = v_outer(G[f'{ch}-Regular'], G[f'{ch}-Bold'], kV)
+            if b_ and horn_compat(G[f'{ch}-Regular'], b_):
+                G[f'{ch}-Bold'] = b_
+                for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(G[f'{ch}-Regular'], b_, t)
+                print('G83 loe ngoài V Bold, k', round(kV, 3))
     nOVn = 0                                                      # G77 nút cực trị về guide số chẵn
     for ch in sorted({k.rsplit('-', 1)[0] for k in G if k.endswith('-Regular')}):
         if f'{ch}-Bold' not in G: continue
@@ -3864,6 +3872,30 @@ def vxy_soften(d, H, kJ=0.601, kT=0.264):
         hT[0],hT[1]=T[0]-e[0]*kT*H,T[1]-e[1]*kT*H
         n+=1
     return fmt(cs),n
+
+# ---- G83 loe NGOÀI tay mảnh V Bold (designer 29/11 "V không mất nét loe ngoài"): Bold mép ngoài tay phải chạy thẳng tới đỉnh (cung 349 u, không loe)
+#      → dựng lại theo loe ngoài Regular (cao, độ toả ở mũi, tay nắm) × ARM_D[Bold]/ARM_D[Regular]
+def v_outer(dR, dB, k):
+    def outer(d):
+        fl = [f for f in _vx_inner(d) if not f['inner'] and abs(f['T'][1] - 700) < 0.6]
+        return max(fl, key=lambda f: f['T'][0]) if fl else None
+    fr = outer(dR); fb = outer(dB)
+    if not fr or not fb: return None
+    # Regular: tham số loe
+    o, J, T = fr['other'], fr['J'], fr['T']
+    xl = lambda o, J, y: o[0] + (J[0] - o[0])*(y - o[1])/(J[1] - o[1])
+    H = T[1] - J[1]; spread = T[0] - xl(o, J, T[1])
+    cr = parse(dR)[fr['ci']]; segs = [(kk, ps) for kk, ps in cr if kk in 'LC']; ps = segs[fr['i']][1]
+    h1 = (ps[0][0] - J[0], ps[0][1] - J[1]); h2 = (ps[1][0] - T[0], ps[1][1] - T[1])
+    cs = parse(dB); c = cs[fb['ci']]; segs = [(kk, ps) for kk, ps in c if kk in 'LC']; st = [c[0][1][0]] + [ps[-1] for _, ps in segs[:-1]]
+    i = fb['i']; ps = segs[i][1]; ob, Jb, Tb = fb['other'], fb['J'], fb['T']
+    if not fb['tip_end']: return None
+    Hb = H*k; yJ = Tb[1] - Hb; Jn = (xl(ob, Jb, yJ), yJ); Tx = xl(ob, Jb, Tb[1]) + spread*k
+    Jp = st[i]; Jp[0], Jp[1] = Jn
+    ps[0][0], ps[0][1] = Jn[0] + h1[0]*k, Jn[1] + h1[1]*k
+    ps[2][0] = Tx
+    ps[1][0], ps[1][1] = Tx + h2[0]*k, Tb[1] + h2[1]*k
+    return fmt(cs)
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
