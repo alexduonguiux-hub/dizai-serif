@@ -3876,7 +3876,7 @@ def vxy_soften(d, H, kJ=0.601, kT=0.264):
 
 # ---- G83 loe NGOÀI tay mảnh V Bold (designer 29/11 "V không mất nét loe ngoài"): Bold mép ngoài tay phải chạy thẳng tới đỉnh (cung 349 u, không loe)
 #      → dựng lại theo loe ngoài Regular (cao, độ toả ở mũi, tay nắm) × ARM_D[Bold]/ARM_D[Regular]
-def v_outer(dR, dB, k, top=700.0):
+def v_outer(dR, dB, k, top=700.0, force=False):
     """loe ngoài Bold = loe ngoài Regular × k, cho từng phía (trái / phải) khi Bold không lớn dần đúng chiều
     (thẳng — mất loe — hoặc nhỏ hơn Regular)"""
     xl = lambda o, J, y: o[0] + (J[0] - o[0])*(y - o[1])/(J[1] - o[1])
@@ -3885,7 +3885,7 @@ def v_outer(dR, dB, k, top=700.0):
     if len(FR) != len(FB) or not FR: return None
     cs = parse(dB); n = 0
     for fr, fb in zip(FR, FB):
-        if not (fb['H'] < fr['H']*0.98 or fb['H'] > fr['H']*k*1.4): continue
+        if not force and not (fb['H'] < fr['H']*0.98 or fb['H'] > fr['H']*k*1.4): continue
         o, J, T = fr['other'], fr['J'], fr['T']; H = abs(T[1] - J[1]); spread = T[0] - xl(o, J, T[1])
         cr = parse(dR)[fr['ci']]; sr = [(kk, ps) for kk, ps in cr if kk in 'LC']; pr = sr[fr['i']][1]
         if fr['tip_end']: hJ_, hT_ = pr[0], pr[1]
@@ -4031,7 +4031,7 @@ def side_inner_params(d, top):
     for f in fl:
         c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; ps=segs[f['i']][1]
         J,T=f['J'],f['T']; H=abs(T[1]-J[1]); hJ,hT=(ps[0],ps[1]) if f['tip_end'] else (ps[1],ps[0])
-        e=(T[0]-hT[0],T[1]-hT[1]); out.append(dict(H=H,lJ=math.dist(hJ,J)/H,lT=math.hypot(*e)/H,ang=math.atan2(abs(e[1]),abs(e[0]))))
+        e=(T[0]-hT[0],T[1]-hT[1]); out.append(dict(H=H,lJ=math.dist(hJ,J)/H,lT=math.hypot(*e)/H,ang=math.atan2(abs(e[1]),abs(e[0])),sp=T[0]-_w_xl(f['other'],J,T[1])))
     return out
 def set_inner_sides(d, Q, top):
     """móc trong w: trái ← Q[0] (tay dày v), phải ← Q[-1] (tay mảnh v)"""
@@ -4046,7 +4046,10 @@ def set_inner_sides(d, Q, top):
         else: Jp=ps[2]; hJ,hT=ps[1],ps[0]
         sg=1 if T[1]>J0[1] else -1; ty=T[1]-sg*H; t=(ty-o[1])/(J0[1]-o[1]); Jn=(o[0]+(J0[0]-o[0])*t, ty)
         dl=(J0[0]-o[0],J0[1]-o[1]); L=math.hypot(*dl); u=(dl[0]/L,dl[1]/L)
-        x_=_w_xl(o,J0,T[1]); sx=1 if T[0]>=x_ else -1; e=(sx*math.cos(q['ang']), sg*math.sin(q['ang']))
+        x_=_w_xl(o,J0,T[1])
+        if 'sp' in q:                                                 # G85c độ toả ở mũi = v
+            Tp=ps[2] if f['tip_end'] else st[i]; Tp[0]=x_+q['sp']; T=tuple(Tp)
+        sx=1 if T[0]>=x_ else -1; e=(sx*math.cos(q['ang']), sg*math.sin(q['ang']))
         Jp[0],Jp[1]=Jn; hJ[0],hJ[1]=Jn[0]+u[0]*q['lJ']*H,Jn[1]+u[1]*q['lJ']*H; hT[0],hT[1]=T[0]-e[0]*q['lT']*H,T[1]-e[1]*q['lT']*H
         n+=1
     return fmt(cs),n
