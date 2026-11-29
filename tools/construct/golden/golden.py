@@ -3049,6 +3049,7 @@ def four_hook(d, arm, hk):
 #      thân nhánh trái mảnh LINE_T (đo vuông góc), loe đầu nhánh + loe thanh × ARM_D[w]/ARM_D[Regular]
 FOUR_FS = 708.5/250                                               # khung Figma 250 px = 708.5 u
 FOUR_TOP = 170.0
+FOUR_JOIN = 30.0
 def _f4(x, y): return (x*FOUR_FS, (250 - y)*FOUR_FS)
 def four_open(stemL, stemR, foot, T, tb, k, bt=FOUR_TOP):
     bb = bt - tb
@@ -3061,7 +3062,7 @@ def four_open(stemL, stemR, foot, T, tb, k, bt=FOUR_TOP):
     o0 = (0.0, bt); oh = V(_f4(30.1127, 135.063)); om = V(_f4(43, 103.626)); oh2 = V(_f4(55.8873, 72.1888))
     tbd = (oh[0] - o0[0], oh[1] - o0[1]); tm = (oh2[0] - om[0], oh2[1] - om[1])
     hr_ = T/34.0                                                    # G71b nhánh trái theo đúng bản vẽ (designer 29/11), trục HAIR co theo LINE_T
-    ib = 19*FOUR_FS*hr_; im = (66 - 43)*FOUR_FS*hr_
+    ib = (19*FOUR_FS + FOUR_JOIN)*hr_; im = (66 - 43)*FOUR_FS*hr_   # G71d mối nối nhánh–thanh dày thêm (dời nét trong +30, designer 29/11)
     it = (ot[0] + (99 - 46)*FOUR_FS*k, ot[1]); imid = (om[0] + im, om[1])
     ihd = (imid[0] - tm[0], imid[1] - tm[1]); ihu = (imid[0] + tm[0], imid[1] + tm[1]); ib_ = (o0[0] + ib, bt)
     f = lambda *pts: ' '.join('%.2f %.2f' % p for p in pts)
