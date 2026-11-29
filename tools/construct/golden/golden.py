@@ -2114,6 +2114,43 @@ def main():
             for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
             nY.append(ch)
     print('G73 móc y:', ''.join(nY))
+    if 'a-Regular' in G:                                          # G75 a mới (cả chữ có dấu: thay phần thân a, giữ dấu)
+        def _body(d):
+            return [i for i, c in enumerate(parse(d)) if all(-20 <= p[1] <= 560 and -40 <= p[0] <= 480 for p in polys([c])[0])]
+        st_ = {w: [b - a for a, b in _hspans(G[f'a-{w}'], 250.0)][-1] for w in ('Regular', 'Bold')}
+        bw_ = {w: [b - a for a, b in _hspans(G[f'a-{w}'], 150.0)][0] for w in ('Regular', 'Bold')}
+        AN = {'Regular': a_new(), 'Bold': a_new(st_['Bold'] - st_['Regular'], bw_['Bold'] - bw_['Regular'])}
+        if HAIR_R[0] < 0.999: AN = {w: hair_thin(AN[w], HAIR_R[0], LINE_T[w]/HAIR_R[0]) for w in AN}
+        ax0 = {w: min(p[0] for i in _body(G[f'a-{w}']) for p in polys([parse(G[f'a-{w}'])[i]])[0]) for w in ('Regular', 'Bold')}
+        nA_ = []
+        for ch in 'aàáảãạăằắẳẵặâầấẩẫậäå':
+            if f'{ch}-Regular' not in G: continue
+            rr = {}
+            for w in ('Regular', 'Bold'):
+                cs_ = parse(G[f'{ch}-{w}']); bi = _body(G[f'{ch}-{w}'])
+                if len(bi) != 2: rr[w] = None; continue
+                dx = min(p[0] for i in bi for p in polys([cs_[i]])[0]) - ax0[w]
+                an = parse(AN[w])
+                for c in an:
+                    seen = set()
+                    for _, ps in c:
+                        for p in ps:
+                            if id(p) not in seen: seen.add(id(p)); p[0] += dx
+                rr[w] = ' '.join([fmt(an)] + [fmt([c]) for i, c in enumerate(cs_) if i not in bi])
+            if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
+                for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w]
+                for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
+                nA_.append(ch)
+        print('G75 a mới:', ''.join(nA_), 'Δthân', round(st_['Bold'] - st_['Regular'], 1), 'Δbụng', round(bw_['Bold'] - bw_['Regular'], 1))
+    nOV = []                                                      # G76 đáy bụng tròn = −11.3
+    for ch in 'SUÙÚỦŨỤÛÜƯỪỨỬỮỰŠ359sš©®§':
+        if f'{ch}-Regular' not in G: continue
+        rr = {w: ov_align(G[f'{ch}-{w}'], deep=(ch == '3')) for w in ('Regular', 'Bold')}
+        if any(v[1] for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
+            for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w][0]
+            for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
+            nOV.append(ch)
+    print('G76 đáy tròn −11.3:', ''.join(nOV))
     nAa = []                                                      # G74 lòng móc trên a (cả chữ có dấu)
     for ch in 'aàáảãạăằắẳẵặâầấẩẫậäå':
         if f'{ch}-Regular' not in G: continue
@@ -3279,6 +3316,103 @@ def _a_fair_c(c):
     A[0][:]=q1[1]; A[1][:]=q1[2]; A[2][0]=q1[3][0]
     B[0][:]=q2[1]; B[1][:]=q2[2]
     return v
+
+# ---- G75 a mới theo bản vẽ Figma 2442:798 (designer 29/11 "vẽ lại bụng a mới"): thân + móc trên (contour Subtract) ∪ bụng lưỡi liềm
+#      (contour Exclude) — quy đổi 266.56 px = 544.1 u; đáy bụng kéo về guide đáy tròn −11.3 (bản vẽ −5.1); khấc 0.6 u mép trái thân bỏ;
+#      nút lệch ≤ 8° nắn thẳng hàng; Bold: mép phải thân + loe chân + vai ngoài dời = chênh thân a cũ, mép ngoài trái bụng dời = chênh bụng a cũ
+A_TOP="M83.79 0 C102.083 0 118.417 3.59366 132.79 10.7803 C147.163 17.6403 158.434 27.6042 166.601 40.6709 C174.767 53.7374 178.851 69.5806 178.851 88.2002 L178.851 235.2 C178.851 241.08 180.157 246.634 182.771 251.86 C185.711 256.76 189.141 261.661 193.061 266.561 L128.87 266.561 L128.87 239.12 L128.87 215.11 L128.87 147.001 C128.772 146.745 128.672 146.488 128.571 146.232 L128.571 102.115 C128.67 102.214 128.771 102.311 128.87 102.41 L128.87 86.2402 C128.87 72.5203 126.257 60.2702 121.03 49.4902 C115.804 38.3837 108.943 29.7271 100.45 23.5205 C92.2835 16.9872 83.3 13.7207 73.5 13.7207 C63.0467 13.7207 53.2472 17.3144 44.1006 24.501 C34.954 31.6876 26.6236 40.6703 19.1104 51.4502 C11.597 62.2302 5.22667 73.3372 0 84.7705 L0 18.1309 C7.83997 12.5775 17.3133 8.65678 28.4199 6.37012 C39.5264 3.75681 50.3066 2.12405 60.7598 1.4707 C71.213 0.490705 78.89 8.64619e-06 83.79 0 Z"
+A_BOWL="M146 16.5 C112.5 48.9404 58.4999 64.4406 53 115.165 C48.1196 160.177 72.0003 177.5 95.1377 177.5 C118.275 177.5 139.996 159.68 146 149.83 L146 168.5 C136.833 182.333 113.5 201 77.5 201 C41.5 201 -4.24377e-06 178.102 0 127.5 C6.16908e-06 53.9404 78 51.9404 146 0 L146 16.5 Z"
+A_S=544.1/266.561
+A_BASE=555.561
+def _a_conv(d,ox,oy):
+    toks=re.findall(r'[MLCZ]|-?[\d.]+(?:e-?\d+)?',d); out=''; nums=[]
+    i=0
+    while i<len(toks):
+        t=toks[i]
+        if t in 'MLCZ': out+=t; i+=1; continue
+        x=float(toks[i])+ox; y=float(toks[i+1])+oy; i+=2
+        out+='%.2f %.2f '%((x-226.9999)*A_S,(A_BASE-y)*A_S)
+    return out
+def a_fix_top(d):
+    # khấc mép trái thân: các điểm x∈[296.5,297.7] → 297.6 ; bỏ đoạn suy biến sau
+    cs=parse(d)
+    for c in cs:
+        for k,ps in c:
+            for p in ps:
+                if 296.5<p[0]<297.7: p[0]=297.6
+    return merge_tiny(fmt(cs))
+def bowl_drop(d,target=-11.3,Y0=100.0):
+    cs=parse(d); seen=set(); c=cs[0]
+    ymin=min(p[1] for Q in polys([c]) for p in Q); k=(Y0-target)/(Y0-ymin)
+    for _,ps in c:
+        for p in ps:
+            if id(p) in seen: continue
+            seen.add(id(p))
+            if p[1]<Y0: p[1]=Y0-(Y0-p[1])*k
+    return fmt(cs)
+def smooth_nodes_a(d,maxdeg=8.0):
+    cs=parse(d)
+    for c in cs:
+        segs=[(k,ps) for k,ps in c if k in 'LC']; n=len(segs)
+        st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        for i in range(n):
+            (k1,a),(k2,b)=segs[i],segs[(i+1)%n]; N=a[-1]
+            hin=a[1] if k1=='C' else st[i]; hout=b[0]
+            v1=(N[0]-hin[0],N[1]-hin[1]); v2=(hout[0]-N[0],hout[1]-N[1]); l1=math.hypot(*v1); l2=math.hypot(*v2)
+            if l1<1e-6 or l2<1e-6: continue
+            ang=math.degrees(math.acos(max(-1,min(1,(v1[0]*v2[0]+v1[1]*v2[1])/l1/l2))))
+            if ang<0.3 or ang>maxdeg: continue
+            if k1=='C' and k2=='C':
+                u=(v1[0]/l1+v2[0]/l2,v1[1]/l1+v2[1]/l2); lu=math.hypot(*u); u=(u[0]/lu,u[1]/lu)
+                a[1][0],a[1][1]=N[0]-u[0]*l1,N[1]-u[1]*l1; b[0][0],b[0][1]=N[0]+u[0]*l2,N[1]+u[1]*l2
+            elif k1=='L' and k2=='C':
+                u=(v1[0]/l1,v1[1]/l1); b[0][0],b[0][1]=N[0]+u[0]*l2,N[1]+u[1]*l2
+            elif k1=='C' and k2=='L':
+                u=(v2[0]/l2,v2[1]/l2); a[1][0],a[1][1]=N[0]-u[0]*l1,N[1]-u[1]*l1
+    return fmt(cs)
+def a_bold_of(top,bowl,dS,dB):
+    ct=parse(top); seen=set()
+    for _,ps in ct[0]:
+        for p in ps:
+            if id(p) in seen: continue
+            seen.add(id(p))
+            if p[0]>=399.0: p[0]+=dS
+            elif p[0]>300 and p[1]>300: p[0]+=dS*(p[0]-300)/99.6
+    cb=parse(bowl); c=cb[0]; seen=set()
+    # mép ngoài bụng: từ L(…,~61) tới hết
+    Ls=[i for i,(k,ps) in enumerate(c) if k=='L']
+    for i,(k,ps) in enumerate(c):
+        if i<=Ls[0] or (len(Ls)>1 and i>=Ls[-1]): continue
+        for p in ps:
+            if id(p) in seen: continue
+            seen.add(id(p))
+            if p[0]<220: p[0]-=dB*(220-p[0])/220
+    return fmt(ct),fmt(cb)
+def a_union(t,b):
+    out=_op(_pp(t),_pp(b),pathops.PathOp.UNION); out.convertConicsToQuads()
+    return merge_tiny(_pd(out))
+def a_new(dS=0.0, dB=0.0):
+    t = smooth_nodes_a(a_fix_top(_a_conv(A_TOP, 243.9287109375, 289))); b = smooth_nodes_a(bowl_drop(_a_conv(A_BOWL, 226.9999999999997, 357.060546875)))
+    if dS or dB:
+        t, b = a_bold_of(t, b, dS, dB); t, b = smooth_nodes_a(t), smooth_nodes_a(b)
+    return a_union(t, b)
+# ---- G76 đáy bụng tròn về CÙNG guide −11.3 (designer 29/11 "kiểm tra vị trí tất cả đáy nét bụng tròn đã align vào cùng 1 guide chưa"):
+#      S U Ư Š (−14.2), 3 5 9, s — contour có đáy tròn lệch > 0.6: co giãn đứng phần dưới (đáy + 100) cho đáy đúng −11.3
+OV_BOT = -11.3
+def ov_align(d, target=OV_BOT, H=100.0, deep=False):
+    cs = parse(d); n = 0
+    for c in cs:
+        Q = polys([c])[0]; ymin = min(p[1] for p in Q)
+        if not (-25 <= ymin <= (15 if deep else -1)) or abs(ymin - target) <= 0.6: continue
+        if any(abs(ps[-1][1]) < 0.5 for k, ps in c if k == 'L'): continue      # có góc / đoạn thẳng trên baseline → không đụng
+        Y0 = ymin + (250.0 if ymin > -1 else H); k = (Y0 - target)/(Y0 - ymin); seen = set()     # 3 Bold đáy +11.7 (hụt overshoot): giãn 250 u
+        for _, ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p))
+                if p[1] < Y0: p[1] = Y0 - (Y0 - p[1])*k
+        n += 1
+    return fmt(cs), n
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
