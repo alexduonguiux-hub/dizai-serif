@@ -847,7 +847,7 @@ def apply_g92(O, TW, Xr, Xb):
     n=0
     for key in list(O):
         ch,w=key.rsplit('-',1)
-        if ch not in G92_CH+'KY': continue
+        if ch not in G92_CH+'KYÝỲỶỸỴŸ': continue                    # + Y có dấu (đồng bộ chữ ghép)
         t=Xr if w=='Regular' else Xb if w=='Bold' else Xr+(Xb-Xr)*TW[w]
         O[key],m=foot_total(O[key],t); n+=m
     return n
@@ -1116,3 +1116,96 @@ def apply_g102b(O, TW):
     for w in ('Regular','Bold'): O[f'¢-{w}']=rr[w]
     for w,t in TW.items(): O[f'¢-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
     return True
+
+# ---------- G103 Æ theo A (designer 29/11 "kiểm tra các chữ ghép hoa đã đồng bộ với nguyên bản chưa"): chân trái (phần A) mặt ngoài thẳng,
+# móc trong = móc nét mảnh X đủ cao cắt ở đáy thanh, tổng bề ngang chân = chân nét mảnh X ----------
+def ae_x(d,w):
+    P=_lai(HOOK_REF[w]['X'],LAI_X,LAI_X)['thin']
+    cs=GD.parse(d); o=cs[0]; segs=[(k,ps) for k,ps in o if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+    # loe ngoài: L (đỉnh) → J_o, C → mũi ngoài (y=0)
+    for i in range(1,len(segs)):
+        k,ps=segs[i]
+        if k=='C' and abs(ps[2][1])<0.6 and st[i-1][1]>20 and segs[i-1][0]=='L':
+            Jo=st[i-1]; top=st[i-2]; b=(Jo[0]-top[0])/(Jo[1]-top[1]); tip=ps[2]
+            x0=Jo[0]+b*(0-Jo[1]); tip[0]=x0
+            segs[i]=('L',[tip]); o[[j for j,(kk,pp) in enumerate(o) if pp is ps][0]]=('L',[tip]); break
+    cs2=GD.parse(drop_collinear(GD.fmt(cs))); o=cs2[0]; segs=[(k,ps) for k,ps in o if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+    # móc trong: mũi T (y=0) → C → J → L → góc thanh (y = đáy thanh)
+    for i in range(1,len(segs)-1):
+        k,ps=segs[i]
+        if k=='C' and abs(st[i-1][1])<0.6 and 30<ps[2][1]<140 and segs[i+1][0]=='L':
+            T=st[i-1]; J=ps[2]; corner=segs[i+1][1][0]; yb=corner[1]
+            ux,uy=corner[0]-J[0],corner[1]-J[1]; L=math.hypot(ux,uy); ux,uy=ux/L,uy/L
+            bx=ux/uy; xe=lambda y: J[0]+bx*(y-J[1]); H=P['H']
+            Jf=(xe(H),H); sx=1 if T[0]>=xe(0) else -1
+            Tn=(xe(0)+sx*P['off']*H,0.0)
+            hJ=(Jf[0]-ux*P['lJ']*H,Jf[1]-uy*P['lJ']*H)
+            e=(sx*math.cos(P['ang']),-math.sin(P['ang'])); hT=(Tn[0]-e[0]*P['lT']*H,Tn[1]-e[1]*P['lT']*H)
+            t=_t_at_y((Tn,hT,hJ,Jf),yb-4); a1,d1,f1=_split(Tn,hT,hJ,Jf,t)
+            tb=_t_at_y((Tn,hT,hJ,Jf),yb); pb=_bz(Tn,hT,hJ,Jf,tb)
+            T[0],T[1]=Tn; ps[0][:]=a1; ps[1][:]=d1; ps[2][:]=f1; corner[0]=pb[0]
+            break
+    return GD.smooth_nodes_a(GD.fmt(cs2))
+
+def ae_total(d, tgt):
+    """tổng bề ngang chân trái Æ = tgt: giãn ngang móc trong (mũi + tay nắm) quanh mép trong"""
+    cs=GD.parse(d); o=cs[0]; segs=[(k,ps) for k,ps in o if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+    for i in range(1,len(segs)-1):
+        k,ps=segs[i]
+        if k=='C' and abs(st[i-1][1])<0.6 and 100<ps[2][1]<200 and segs[i-1][0]=='L' and abs(segs[i-1][1][0][1])<0.6:
+            T=st[i-1]; Lo=st[i-2]                                   # mũi ngoài (điểm trước đoạn đáy)
+            J=ps[2]; corner=segs[i+1][1][0]; bx=(corner[0]-J[0])/(corner[1]-J[1]); xe=lambda y: J[0]+bx*(y-J[1])
+            W=abs(T[0]-Lo[0]); s=T[0]-xe(0); s2=s+(tgt-W)*(1 if T[0]>Lo[0] else -1); f=s2/s
+            for p in (T,ps[0],ps[1]):
+                xl=xe(p[1]); p[0]=xl+(p[0]-xl)*f
+            break
+    return GD.fmt(cs)
+
+def apply_g103(O, TW, tR=150.6, tB=172.8):
+    if 'Æ-Regular' not in O: return False
+    rr={w:GD.smooth_nodes_a(ae_total(ae_x(O[f'Æ-{w}'],w),tR if w=='Regular' else tB)) for w in ('Regular','Bold')}
+    if not GD.horn_compat(rr['Regular'],rr['Bold']): return False
+    for w in ('Regular','Bold'): O[f'Æ-{w}']=rr[w]
+    for w,t in TW.items(): O[f'Æ-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+    return True
+
+# ---------- G103b tổng bề ngang chân nét mảnh A / Æ (chân trái) = chân nét mảnh X: móc trong nối đáy thanh qua đoạn ngắn → G92 bỏ sót ----------
+def left_foot_total(d, tgt):
+    cs=GD.parse(d); o=max(cs,key=lambda c:(lambda P:(max(p[0] for p in P)-min(p[0] for p in P))*(max(p[1] for p in P)-min(p[1] for p in P)))(GD.polys([c])[0]))
+    segs=[(k,ps) for k,ps in o if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]; m=len(segs)
+    feetL=[]
+    for i in range(1,m):
+        k,ps=segs[i]; a=st[i-1]; b=ps[-1]
+        if k=='L' and abs(a[1])<0.6 and abs(b[1])<0.6 and abs(a[0]-b[0])>40: feetL.append((min(a[0],b[0]),i))
+    if not feetL: return d
+    _,i=min(feetL)                                                   # chân trái nhất
+    a=st[i-1]; b=segs[i][1][0]
+    # đầu nào nối cung móc (C đi lên tới 100<y<200)?
+    hook=None
+    if i+1<m and segs[i+1][0]=='C' and 100<segs[i+1][1][2][1]<200: hook=(b,segs[i+1][1],False,a)
+    elif segs[i-1][0]=='C' and 100<st[i-2][1]<200: hook=(a,segs[i-1][1],True,b)
+    if not hook: return d
+    T,ps,rev,Lo=hook
+    J=ps[2] if not rev else st[i-2]
+    hT,hJ=(ps[0],ps[1]) if not rev else (ps[1],ps[0])
+    # mép trong: đoạn kế J (đi lên góc thanh)
+    if not rev: nxt=segs[i+2][1][0] if i+2<m else None
+    else: nxt=st[i-3] if i>=3 else None
+    if nxt is None or abs(nxt[1]-J[1])<1: return d
+    bx=(nxt[0]-J[0])/(nxt[1]-J[1]); xe=lambda y: J[0]+bx*(y-J[1])
+    W=abs(T[0]-Lo[0]); s=T[0]-xe(0)
+    if abs(s)<1: return d
+    s2=s+(tgt-W)*(1 if T[0]>Lo[0] else -1); f=s2/s
+    for p in (T,hT,hJ):
+        xl=xe(p[1]); p[0]=xl+(p[0]-xl)*f
+    return GD.fmt(cs)
+def apply_g103b(O, TW, tR=150.6, tB=172.8):
+    done=[]
+    for ch in G101_A+'Æ':
+        if f'{ch}-Regular' not in O: continue
+        rr={w:GD.smooth_nodes_a(left_foot_total(O[f'{ch}-{w}'],tR if w=='Regular' else tB)) for w in ('Regular','Bold')}
+        if not GD.horn_compat(rr['Regular'],rr['Bold']): continue
+        for w in ('Regular','Bold'): O[f'{ch}-{w}']=rr[w]
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+        done.append(ch)
+    return ''.join(done)

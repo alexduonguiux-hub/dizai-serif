@@ -38,14 +38,17 @@ done, bad, miss = g88.apply(O, GD.TW, {'Regular': GD.RING_T['Regular'], 'Bold': 
 print('G88:', ''.join(done), '| lệch R/B:', ''.join(bad) or '—', '| chữ có dấu chưa khớp:', ''.join(miss) or '—')
 # G100 W dựng từ w (1 thanh giữa), móc đầu nét kiểu X
 print('G102 ø ð œ æ ¢ þ theo o e c p:', g88.apply_g102(O, GD.TW))
+print('G102b ¢ = c ∪ gạch ngay trục vòng c:', g88.apply_g102b(O, GD.TW))
 print('G100 W từ w:', g88.apply_g100(O, GD.TW))
 # G89b chân loe dựng từ bản vẽ (a æ 1 4 7 ₫ ™): cao thêm FL_UP như FLARE_KY
 print('G89b chân loe bản vẽ +20 %:', g88.apply_g89b(O, GD.FL_UP), 'glyph·weight')
 print('G101 A V chân móc kiểu X:', g88.apply_g101(O, GD.TW))
+print('G103 Æ theo A:', g88.apply_g103(O, GD.TW))
 # G90 chân loe nét mảnh chữ hoa (A M N V W + có dấu) = móc K X Y (154 / 168 × FL_UP)
 print('G90 chân loe nét mảnh hoa:', g88.apply_g90(O, GD.TW, 154.0*GD.FL_UP, 168.0*GD.FL_UP), 'cung loe')
 # G92 tổng bề ngang chân nét mảnh chữ hoa (A K M N V W Y + có dấu) = chân nét mảnh X (150.6 / 172.8) — designer: "độ rộng tính bằng tổng bề ngang"
 print('G92 tổng bề ngang chân nét mảnh hoa:', g88.apply_g92(O, GD.TW, 150.6, 172.8), 'chân')
+print('G103b chân nét mảnh A Æ = X:', g88.apply_g103b(O, GD.TW))
 # G91 R chân chéo: loe ngoài thẳng, móc trong = móc nét dày X
 print('G91 R chân chéo móc trong theo X:', g88.apply_g91(O, GD.TW), 'weight')
 print('G96 L móc trong đỉnh thân = I:', g88.apply_g96(O), 'weight')
