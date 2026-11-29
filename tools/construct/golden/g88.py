@@ -596,7 +596,7 @@ def apply(O, TW, thin):
 
 # ---------- G89b chân loe thân đứng dựng từ bản vẽ (a æ 1 4 7 …) không qua FLARE_KY: cao thêm FL_UP, giữ bề ngang ----------
 FL_LINES = (0.0, 535.0, 700.0, 698.6, -201.0)
-def stem_flare_up(d, k):
+def stem_flare_up(d, k, thin_only=False):
     """chân loe: chuỗi 1–2 cung C từ mũi (trên đường chân / đỉnh) tới mép nét (đoạn L dài > 40, đứng hoặc chéo).
     Co giãn dọc quanh mũi × k; điểm nối J trượt theo mép nét; bề ngang loe giữ."""
     cs=GD.parse(d); n=0
@@ -622,8 +622,15 @@ def stem_flare_up(d, k):
                 if (q[1]-J[1])*(J[1]-tip[1])<=0 or abs(q[1]-J[1])<30: continue
                 key=tuple(sorted(chain))
                 if key in used: continue
+                h=J[1]-tip[1]; kk_=k
+                if callable(k):
+                    yy=J[1]+20*(1 if q[1]>J[1] else -1); bb=(q[0]-J[0])/(q[1]-J[1]); xe=J[0]+bb*(yy-J[1])
+                    sp=[s_ for s_ in spans(GD.fmt(cs),yy) if s_[0]-2<=xe<=s_[1]+2]
+                    t_=(sp[0][1]-sp[0][0])*math.cos(math.atan(bb)) if sp else 0
+                    kk_=k(abs(h),t_)
+                    if kk_ is None: continue
                 used.add(key)
-                h=J[1]-tip[1]; ty=tip[1]+h*k
+                ty=tip[1]+h*kk_
                 ux=(q[0]-J[0])/(q[1]-J[1]); Jx=J[0]+ux*(ty-J[1])
                 dxJ=Jx-J[0]; pts=[]
                 for sj in chain:
@@ -633,7 +640,7 @@ def stem_flare_up(d, k):
                 if not any(J is x for x in pts): pts.append(J)
                 for p in pts:
                     fr=(p[1]-tip[1])/h
-                    p[0]+=dxJ*fr; p[1]=tip[1]+(p[1]-tip[1])*k
+                    p[0]+=dxJ*fr; p[1]=tip[1]+(p[1]-tip[1])*kk_
                 n+=1
     return GD.fmt(cs),n
 
@@ -643,4 +650,16 @@ def apply_g89b(O, k):
     for key in list(O):
         ch=key.rsplit('-',1)[0]
         if ch in G89B_CH: O[key]=stem_flare_up(O[key],k)[0]; n+=1
+    return n
+
+# ---------- G90 chân loe nét mảnh chữ hoa = móc K X Y (designer 29/11 "chân loe A thấp so với Y", "MN nhỏ hơn các chân loe nét mỏng khác") ----------
+G90_CH = 'AÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÄÅMNÑVW'
+def apply_g90(O, TW, Hr, Hb):
+    n=0
+    for key in list(O):
+        ch,w=key.rsplit('-',1)
+        if ch not in G90_CH: continue
+        tH = Hr if w=='Regular' else Hb if w=='Bold' else Hr+(Hb-Hr)*TW[w]
+        O[key],m = stem_flare_up(O[key], lambda H,t: (tH/H if t<60 and 90<H<tH-0.5 else None))
+        n+=m
     return n
