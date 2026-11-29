@@ -158,7 +158,8 @@ def tan_end(k, q, at_start):
 CAPS_AS_SERIF = False           # S72 (designer 22/11 "làm mỏng các nét mỏng của golden đồng loạt" — cả hoa lẫn thường): bỏ luật 20/11 "Golden hoa nên có độ dày y chang Serif"
 FLARE_KX_CAP = 1.45            # designer 20/11: giữ size loe như cũ (thử ×2.9 bỏ)            # designer 20/11 "các chữ hoa Golden đuôi chân loe dài thêm ra thêm xíu" (chữ thường giữ 1.3)
 FLK = [1.3]                    # bề rộng loe đang dùng (g23 đặt theo chữ hoa / thường)
-FLARE_KX, FLARE_KY = 1.3, 0.85   # designer 20/11: loe rộng hơn 30 %; "giảm chiều cao của loe để cảm giác vuốt nhọn hơn" → cao × 0.85
+FL_UP = 1.2                    # G89 designer 29/11 "nâng chân loe cao 20% cho tất cả, kể cả chân loe thân đứng"
+FLARE_KX, FLARE_KY = 1.3, 0.85*FL_UP   # G89 designer 29/11 "nâng chân loe cao 20% … cho tất cả, kể cả chân loe thân đứng" · designer 20/11: loe rộng hơn 30 %; "giảm chiều cao của loe để cảm giác vuốt nhọn hơn" → cao × 0.85
 FLSEG = set()                   # (id điểm đầu, id điểm cuối) của các cung loe — luật nét mảnh không bẻ hình loe
 def g3(cs):
     n_fl = 0
@@ -2178,7 +2179,7 @@ def main():
     n82 = []                                                      # G82 móc trong loe tay chéo V X Y (+ chữ có dấu)
     for ch in 'VXYÝỲỶỸỴŸ':
         if f'{ch}-Regular' not in G: continue
-        rr = {w: vxy_soften(G[f'{ch}-{w}'], H) for w, H in (('Regular', 154.0), ('Bold', 168.0))}
+        rr = {w: vxy_soften(G[f'{ch}-{w}'], H*FL_UP) for w, H in (('Regular', 154.0), ('Bold', 168.0))}   # G89 ×1.2
         if all(v[1] for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
             for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w][0]
             for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)

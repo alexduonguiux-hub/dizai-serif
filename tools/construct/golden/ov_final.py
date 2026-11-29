@@ -32,5 +32,11 @@ if 'w-Regular' in O and 'v-Regular' in O:
         for w in ('Regular', 'Bold'): O[f'w-{w}'] = rr[w]
         for w, t in GD.TW.items(): O[f'w-{w}'] = GD.lerp_d(rr['Regular'], rr['Bold'], t)
         print('G85 w = v (loe ngoài + móc trong)')
+# G88 o e c b d p q x v y w k K r (designer 29/11, bản xem trước duyệt) + chữ có dấu
+import g88
+done, bad, miss = g88.apply(O, GD.TW, {'Regular': GD.RING_T['Regular'], 'Bold': GD.RING_T['Bold']})
+print('G88:', ''.join(done), '| lệch R/B:', ''.join(bad) or '—', '| chữ có dấu chưa khớp:', ''.join(miss) or '—')
+# G89b chân loe dựng từ bản vẽ (a æ 1 4 7 ₫ ™): cao thêm FL_UP như FLARE_KY
+print('G89b chân loe bản vẽ +20 %:', g88.apply_g89b(O, GD.FL_UP), 'glyph·weight')
 json.dump(O, open(p, 'w'))
 print('G78 guide overshoot sau ghép:', n, 'glyph·weight')

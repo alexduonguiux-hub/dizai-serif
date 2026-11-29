@@ -1,0 +1,646 @@
+"""G88 (designer 29/11): o e c rộng thêm · bụng b d p q theo o · x v y w k K nới bằng cách XOAY từng nét chéo (giữ bề dày vuông góc)
++ chân loe chéo kiểu x / X (mép ngoài thẳng, móc trong cao lài) · bỏ móc chân nét chéo đậm K k · w giữ đỉnh giữa · nối râu r mảnh, hạ 20.
+Chạy trong ov_final (sau ghép cấu trúc) trên Regular + Bold, Medium / SemiBold nội suy; chữ có dấu thay phần chữ gốc + dời dấu."""
+import math, numpy as np
+import golden as GD
+
+
+xl=lambda o,J,y: o[0]+(J[0]-o[0])*(y-o[1])/(J[1]-o[1])
+def hook_params(d, tops):
+    """móc trong của x / X: thin (H lớn) / thick (H nhỏ): H, lJ, lT, ang"""
+    cs=GD.parse(d); out={}
+    fl=[f for f in GD._vx_inner(d,ytips=tops) if f['inner']]
+    for f in fl:
+        c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; ps=segs[f['i']][1]
+        J,T=f['J'],f['T']; H=abs(T[1]-J[1]); hJ,hT=(ps[0],ps[1]) if f['tip_end'] else (ps[1],ps[0])
+        e=(T[0]-hT[0],T[1]-hT[1]); q=dict(H=H,lJ=math.dist(hJ,J)/H,lT=math.hypot(*e)/H,ang=math.atan2(abs(e[1]),abs(e[0])),off=abs(T[0]-xl(f['other'],J,T[1]))/H)
+        out.setdefault('thin' if _is_thin(d,f) else 'thick',q)
+    return {'thin':out.get('thin',out.get('thick')),'thick':out.get('thick',out.get('thin'))}
+def straighten_outer(d, tops):
+    """loe ngoài (cung chéo → mũi) → mép thẳng: L tới mũi mới trên đường chéo kéo dài"""
+    cs=GD.parse(d); n=0
+    while True:
+        fl=[f for f in GD._vx_inner(GD.fmt(cs),ytips=tops) if not f['inner'] and abs(f['other'][0]-f['J'][0])>20]
+        if not fl: break
+        f=fl[0]; c=cs[f['ci']]; idx=[j for j,(k,_) in enumerate(c) if k in 'LC']; segs=[c[j] for j in idx]
+        st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        i=f['i']; o,J,T=f['other'],f['J'],f['T']; Tx=xl(o,J,T[1])
+        ps=segs[i][1]
+        if f['tip_end']: Tp=ps[2]; Tp[0]=Tx; c[idx[i]]=('L',[Tp])
+        else: Tp=st[i]; Tp[0]=Tx; c[idx[i]]=('L',[ps[2]])
+        # bỏ nút J thừa (L→L thẳng hàng): giữ để cấu trúc R/B như nhau
+        n+=1
+        if n>8: break
+    return GD.fmt(cs),n
+def _is_thin(d,f):
+    """bề dày vuông góc của nét chéo ngay dưới/trên điểm nối J (< 60 → nét mảnh)"""
+    o,J=f['other'],f['J']; sg=1 if f['T'][1]>J[1] else -1; y=J[1]-sg*15
+    t=(y-o[1])/(J[1]-o[1]); xe=o[0]+(J[0]-o[0])*t
+    sp=[s for s in spans(d,y) if s[0]-2<=xe<=s[1]+2]
+    if not sp: return f['H']>85
+    w=sp[0][1]-sp[0][0]; b=(J[0]-o[0])/(J[1]-o[1]); return w*math.cos(math.atan(b))<60
+def set_inner(d, P, tops, skip=None):
+    cs=GD.parse(d); n=0
+    for f in GD._vx_inner(d,ytips=tops):
+        if not f['inner']: continue
+        o=f['other']; J0=f['J']; T=f['T']
+        if abs(o[0]-J0[0])<20: continue
+        if skip and skip(f): continue
+        q=P['thin'] if _is_thin(d,f) else P['thick']
+        H=q['H']; c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        i=f['i']; ps=segs[i][1]
+        if f['tip_end']: Jp=st[i]; hJ,hT=ps[0],ps[1]
+        else: Jp=ps[2]; hJ,hT=ps[1],ps[0]
+        sg=1 if T[1]>J0[1] else -1; ty=T[1]-sg*H
+        t=(ty-o[1])/(J0[1]-o[1]); Jn=(o[0]+(J0[0]-o[0])*t, ty)
+        dl=(J0[0]-o[0],J0[1]-o[1]); L=math.hypot(*dl); u=(dl[0]/L,dl[1]/L)
+        x_=xl(o,J0,T[1]); sx=1 if T[0]>=x_ else -1
+        e=(sx*math.cos(q['ang']), sg*math.sin(q['ang']))
+        if 'off' in q:
+            Tp=ps[2] if f['tip_end'] else st[i]; Tp[0]=x_+sx*q['off']*H; T=(Tp[0],Tp[1])
+        Jp[0],Jp[1]=Jn
+        hJ[0],hJ[1]=Jn[0]+u[0]*q['lJ']*H,Jn[1]+u[1]*q['lJ']*H
+        hT[0],hT[1]=T[0]-e[0]*q['lT']*H,T[1]-e[1]*q['lT']*H
+        n+=1
+    return GD.fmt(cs),n
+
+def ink(d):
+    P=[p for Q in GD.polys(GD.parse(d)) for p in Q]; return min(p[0] for p in P),max(p[0] for p in P)
+def shear_v(d, dx, top, ylo=0.0):
+    """mở 2 tay chữ V: điểm bên trái đường phân giữa dời trái, bên phải dời phải, tỉ lệ (y−ylo)/(top−ylo) — đáy (đỉnh nhọn) đứng yên"""
+    cs=GD.parse(d); P=[p for Q in GD.polys(cs) for p in Q]
+    bot=[p for p in P if p[1]<ylo+1]; xb=(min(p[0] for p in bot)+max(p[0] for p in bot))/2 if bot else (min(p[0] for p in P)+max(p[0] for p in P))/2
+    tp=[p for p in P if abs(p[1]-top)<1]; xt=(min(p[0] for p in tp)+max(p[0] for p in tp))/2
+    seen=set()
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p))
+                f=min(1,max(0,(p[1]-ylo)/(top-ylo)))
+                xm=xb+(xt-xb)*f
+                p[0]+= (dx/2)*f*(1 if p[0]>xm else -1)
+    return GD.fmt(cs)
+XS_STEM=[125.0]
+def k_widen(d, dx, ya=380.0, yl=330.0, xs=175.0, top=700.0):
+    """K: tay (trên ya) + chân (dưới yl) dời phải theo khoảng cách tới chỗ nối; thân (x ≤ xs) đứng yên"""
+    XS_STEM[0]=GD._hspans(d,500.0)[0][1]
+    cs=GD.parse(d); seen=set()
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p))
+                if p[0]<=xs and (p[1]>=ya+150 or p[1]<=yl-150 or p[0]<=XS_STEM[0]+2): continue   # thân + cụm loe đầu thân đứng yên
+                if p[1]>=ya: p[0]+=dx*(p[1]-ya)/(top-ya)
+                elif p[1]<=yl: p[0]+=dx*(yl-p[1])/yl
+    return GD.fmt(cs)
+
+def drop_collinear(d, deg=1.0):
+    """bỏ nút nằm giữa 2 đoạn L thẳng hàng (nút J thừa sau khi bỏ loe) — để co giãn sau đó không tạo gãy"""
+    cs=GD.parse(d)
+    for c in cs:
+        while True:
+            segs=[(j,k,ps) for j,(k,ps) in enumerate(c) if k in 'LC']; m=len(segs)
+            st=[c[0][1][0]]+[ps[-1] for _,_,ps in segs[:-1]]
+            hit=None
+            for i in range(m-1):
+                (j1,k1,a),(j2,k2,b)=segs[i],segs[i+1]
+                if k1=='L' and k2=='L':
+                    o,J,T=st[i],a[0],b[0]
+                    a1=math.atan2(J[1]-o[1],J[0]-o[0]); a2=math.atan2(T[1]-J[1],T[0]-J[0])
+                    if abs((a2-a1+math.pi)%(2*math.pi)-math.pi)<math.radians(deg) and math.dist(o,J)>20: hit=j1; break
+            if hit is None: break
+            del c[hit]
+    return GD.fmt(cs)
+
+def side_inner_params(d, top):
+    """móc trong trái / phải (theo x mũi) của v: H, lJ, lT, ang"""
+    cs=GD.parse(d); fl=sorted([f for f in GD._vx_inner(d,ytips=(top,)) if f['inner']],key=lambda f:f['T'][0]); out=[]
+    for f in fl:
+        c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; ps=segs[f['i']][1]
+        J,T=f['J'],f['T']; H=abs(T[1]-J[1]); hJ,hT=(ps[0],ps[1]) if f['tip_end'] else (ps[1],ps[0])
+        e=(T[0]-hT[0],T[1]-hT[1]); out.append(dict(H=H,lJ=math.dist(hJ,J)/H,lT=math.hypot(*e)/H,ang=math.atan2(abs(e[1]),abs(e[0]))))
+    return out
+def set_inner_sides(d, Q, top):
+    """móc trong w: trái ← Q[0] (tay dày v), phải ← Q[-1] (tay mảnh v)"""
+    fl=sorted([f for f in GD._vx_inner(d,ytips=(top,)) if f['inner'] and abs(f['other'][0]-f['J'][0])>=20],key=lambda f:f['T'][0])
+    cs=GD.parse(d); n=0
+    for k_,f in enumerate(fl):
+        q=Q[0] if k_==0 else Q[-1]
+        o=f['other']; J0=f['J']; T=f['T']; H=q['H']
+        c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        i=f['i']; ps=segs[i][1]
+        if f['tip_end']: Jp=st[i]; hJ,hT=ps[0],ps[1]
+        else: Jp=ps[2]; hJ,hT=ps[1],ps[0]
+        sg=1 if T[1]>J0[1] else -1; ty=T[1]-sg*H; t=(ty-o[1])/(J0[1]-o[1]); Jn=(o[0]+(J0[0]-o[0])*t, ty)
+        dl=(J0[0]-o[0],J0[1]-o[1]); L=math.hypot(*dl); u=(dl[0]/L,dl[1]/L)
+        x_=xl(o,J0,T[1]); sx=1 if T[0]>=x_ else -1; e=(sx*math.cos(q['ang']), sg*math.sin(q['ang']))
+        Jp[0],Jp[1]=Jn; hJ[0],hJ[1]=Jn[0]+u[0]*q['lJ']*H,Jn[1]+u[1]*q['lJ']*H; hT[0],hT[1]=T[0]-e[0]*q['lT']*H,T[1]-e[1]*q['lT']*H
+        n+=1
+    return GD.fmt(cs),n
+
+def merge_cc(d, tops, zone=90.0):
+    """hai cung C liền nhau sát mũi chân (trong vùng ±zone quanh y mũi, không thuộc thân đứng) → một cung C"""
+    cs=GD.parse(d)
+    for c in cs:
+        k=1
+        while k+1<len(c):
+            a,b=c[k],c[k+1]
+            if a[0]=='C' and b[0]=='C' and b[1]:
+                pts=a[1]+b[1]; ys=[p[1] for p in pts]
+                near=any(all(abs(y-t)<=zone for y in ys) for t in tops)
+                xs=[p[0] for p in pts]
+                if near and max(xs)-min(xs)>4:
+                    c[k]=('C',[a[1][0],b[1][1],b[1][2]]); del c[k+1]; continue
+            k+=1
+    return GD.fmt(cs)
+
+def no_hook(d, tops, pick):
+    """bỏ móc trong ở chân nét chéo (pick(f) True): mép trong chạy thẳng tới đường chân (mũi mới trên đường mép kéo dài)"""
+    cs=GD.parse(d); n=0
+    for f in GD._vx_inner(d,ytips=tops):
+        if not f['inner'] or abs(f['other'][0]-f['J'][0])<20 or not pick(f): continue
+        c=cs[f['ci']]; idx=[j for j,(k,_) in enumerate(c) if k in 'LC']; segs=[c[j] for j in idx]
+        st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        i=f['i']; ps=segs[i][1]; o,J,T=f['other'],f['J'],f['T']; Tx=xl(o,J,T[1])
+        if f['tip_end']: Tp=ps[2]; Tp[0]=Tx; c[idx[i]]=('L',[Tp])
+        else: Tp=st[i]; Tp[0]=Tx; c[idx[i]]=('L',[ps[2]])
+        n+=1
+    return drop_collinear(GD.fmt(cs)),n
+
+
+def bbx(c): P=GD.polys([c])[0]; return min(p[0] for p in P),max(p[0] for p in P)
+def widen_round(d, dW):
+    """o / e: vòng ngoài giãn ngang để rộng thêm dW; lòng giãn sao cho nét hai bên giữ nguyên độ dày (cùng tâm)"""
+    cs=GD.parse(d); bb=[bbx(c) for c in cs]; o=max(range(len(cs)),key=lambda i:bb[i][1]-bb[i][0])
+    x0,x1=bb[o]; cx=(x0+x1)/2; Wo=x1-x0; f=(Wo+dW)/Wo
+    seen=set()
+    for i,c in enumerate(cs):
+        a,b=bb[i]; w_=b-a
+        if i==o: g=f
+        else:
+            # lòng: hai bên nét giữ độ dày → lòng rộng thêm đúng dW
+            g=(w_+dW)/w_
+        cc=(a+b)/2 if i!=o else cx
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p)); p[0]=cc+(p[0]-cc)*g
+    return GD.fmt(cs)
+def widen_split(d, dW):
+    """x: điểm bên trái tâm dời trái dW/2, bên phải dời phải — giữ bề ngang nét"""
+    cs=GD.parse(d); P=[p for Q in GD.polys(cs) for p in Q]; cx=(min(p[0] for p in P)+max(p[0] for p in P))/2; seen=set()
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p)); p[0]+= dW/2*(1 if p[0]>cx else -1)
+    return GD.fmt(cs)
+def widen_bowl(d, dW, side):
+    """b p (bụng phải, side=+1) / d q (bụng trái, side=−1): giãn vùng bụng ra xa thân thêm dW; lòng giãn giữ độ dày nét bụng"""
+    cs=GD.parse(d); P=[p for Q in GD.polys(cs) for p in Q]
+    sp=GD._hspans(d,270.0)
+    if len(sp)<2: return None
+    if side>0: xs=sp[0][1]; xb=max(p[0] for p in P)          # mép phải thân, cực phải bụng
+    else: xs=sp[-1][0]; xb=min(p[0] for p in P)
+    W=abs(xb-xs); seen=set()
+    bbs=[bbx(c) for c in cs]
+    for i,c in enumerate(cs):
+        a,b=bbs[i]
+        is_counter = len(cs)>1 and (b-a) < (max(p[0] for p in P)-min(p[0] for p in P))*0.8 and i!=0
+        if is_counter:
+            xin = a if side>0 else b; xc = b if side>0 else a; Wc=abs(xc-xin); g=(Wc+dW)/Wc; base=xin
+        else:
+            g=(W+dW)/W; base=xs
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p))
+                if (p[0]-base)*side>0: p[0]=base+(p[0]-base)*g
+    return GD.fmt(cs)
+
+def widen_c(d, dW):
+    """c (G89): nét trái (x ≤ mép lòng ở xích đạo) dời −dW/2 nguyên khối, đầu nét (x ≥ nhát cắt) dời +dW/2 nguyên khối, giữa giãn tuyến tính — hai cung trên/dưới dài ra, độ dày giữ"""
+    cs=GD.parse(d); P=[p for c in cs for _,ps in c for p in ps]
+    xR=max(p[0] for p in P); xs=sorted(set(round(p[0],2) for p in P if abs(p[1]-270)<60))
+    xL=[x for x in xs if x>20][0]
+    seen=set()
+    for p in P:
+        if id(p) in seen: continue
+        seen.add(id(p))
+        if p[1]<-15: continue                     # móc ç đứng yên (tâm c không đổi)
+        t=min(max((p[0]-xL)/(xR-xL),0),1); p[0]+=dW*(t-0.5)
+    return GD.fmt(cs)
+
+
+def lines(cs, minlen=90):
+    """đoạn L dài → đường x = a + b·y; gộp đoạn thẳng hàng"""
+    L=[]
+    for ci,c in enumerate(cs):
+        prev=c[0][1][0]
+        for k,ps in c:
+            if not ps: continue
+            q=ps[-1]
+            if k=='L' and abs(q[1]-prev[1])>1 and math.hypot(q[0]-prev[0],q[1]-prev[1])>=minlen:
+                b=(q[0]-prev[0])/(q[1]-prev[1]); a=prev[0]-b*prev[1]
+                for e in L:
+                    if abs(e['b']-b)<0.02 and abs((e['a']-a)+(e['b']-b)*300)<3: break
+                else: L.append({'a':a,'b':b})
+            prev=q
+    return L
+def strokes(cs, maxspan=240):
+    """mép cùng độ nghiêng, xếp theo vị trí, ghép từng cặp liền nhau → nét"""
+    L=lines(cs); S=[]; groups=[]
+    for e in L:
+        for g in groups:
+            if abs(g[0]['b']-e['b'])<0.03: g.append(e); break
+        else: groups.append([e])
+    for g in groups:
+        g.sort(key=lambda e:e['a']+e['b']*270)
+        for k in range(0,len(g)-1,2):
+            e,f=g[k],g[k+1]
+            S.append({'a':(e['a']+f['a'])/2,'b':(e['b']+f['b'])/2,'edges':[e,f]})
+    return S
+def c_at(s,y): return s['a']+s['b']*y
+def setD(s,y0,d0,y1,d1):
+    """D(y) tuyến tính qua (y0,d0) (y1,d1); r giữ bề dày vuông góc"""
+    s['beta']=(d1-d0)/(y1-y0); s['alpha']=d0-s['beta']*y0
+    th=math.atan(s['b']); th2=math.atan(s['b']+s['beta']); s['r']=math.cos(th)/math.cos(th2)
+def fixed(s): s['alpha']=s['beta']=0.0; s['r']=1.0
+def tx(s,p):
+    y=p[1]; c=c_at(s,y); return c+s['alpha']+s['beta']*y+(p[0]-c)*s['r']
+def hs(s,y): e,f=s['edges']; return abs((e['a']-f['a'])+(e['b']-f['b'])*y)/2
+def nearest(S,p): return min(S,key=lambda s:(abs(p[0]-c_at(s,p[1]))-hs(s,p[1]))*math.cos(math.atan(s['b'])))
+def edge_of(S,p,q):
+    if abs(q[1]-p[1])<1: return None
+    b=(q[0]-p[0])/(q[1]-p[1]); a=p[0]-b*p[1]
+    for s in S:
+        for e in s['edges']:
+            if abs(e['b']-b)<0.02 and abs((e['a']-a)+(e['b']-b)*300)<3: return s,a,b
+    return None
+def remap(d, spec, keep=None):
+    """spec(S) gán D cho từng nét. Điểm → nét gần nhất; điểm nối giữa 2 mép thuộc 2 nét khác nhau → giao 2 mép đã biến đổi"""
+    cs=GD.parse(d); S=strokes(cs); spec(S)
+    new={}
+    for c in cs:
+        segs=[(k,ps) for k,ps in c if ps]; n=len(segs)
+        ons=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+        # segs[0] is M
+        for k in range(1,n):
+            kind,ps=segs[k]; p0=ons[k-1]; q=ps[-1]
+            if kind=='C':
+                s0=nearest(S,p0); s1=nearest(S,q)
+                new[id(ps[0])]=(ps[0][0] if keep and keep(p0) else tx(s0,ps[0]),ps[0][1]); new[id(ps[1])]=(ps[1][0] if keep and keep(q) else tx(s1,ps[1]),ps[1][1])
+        for k in range(len(ons)):
+            p=ons[k]
+            if id(p) in new and k>0: pass
+            # incoming / outgoing L
+            pin = ons[k-1] if k>0 else None
+            kin = segs[k][0] if k>0 else None
+            kout = segs[k+1][0] if k+1<n else None
+            pout = ons[k+1] if k+1<len(ons) else None
+            ei = edge_of(S,pin,p) if kin=='L' and pin is not None else None
+            eo = edge_of(S,p,pout) if kout=='L' and pout is not None else None
+            if ei and eo and ei[0] is not eo[0]:
+                # mép biến đổi: x' = c'(y) + (a + b y - c(y)) r = A + B y
+                def AB(e):
+                    s,a,b=e; return (s['a']+s['alpha']+(a-s['a'])*s['r'], s['b']+s['beta']+(b-s['b'])*s['r'])
+                A1,B1=AB(ei); A2,B2=AB(eo)
+                if abs(B1-B2)>1e-6:
+                    y=(A2-A1)/(B1-B2); new[id(p)]=(A1+B1*y,y); continue
+            if keep and keep(p): new[id(p)]=(p[0],p[1]); continue
+            s=(ei or eo)[0] if (ei or eo) else nearest(S,p)
+            new[id(p)]=(tx(s,p),p[1])
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) in new: p[0],p[1]=new[id(p)]
+    return GD.fmt(cs),S
+
+
+def spans(d,y):
+    xs=[]
+    for P in GD.polys(GD.parse(d)):
+        n=len(P)
+        for i in range(n):
+            (x1,y1),(x2,y2)=P[i][:2],P[(i+1)%n][:2]
+            if (y1<=y)!=(y2<=y): xs.append(x1+(y-y1)*(x2-x1)/(y2-y1))
+    xs.sort(); return [(xs[i],xs[i+1]) for i in range(0,len(xs)-1,2)]
+def vspans(d,x):
+    xs=[]
+    for P in GD.polys(GD.parse(d)):
+        n=len(P)
+        for i in range(n):
+            (x1,y1),(x2,y2)=P[i][:2],P[(i+1)%n][:2]
+            if (x1<=x)!=(x2<=x): xs.append(y1+(x-x1)*(y2-y1)/(x2-x1))
+    xs.sort(); return [(xs[i],xs[i+1]) for i in range(0,len(xs)-1,2)]
+def bz(p0,p1,p2,p3,n=300):
+    t=np.linspace(0,1,n)[:,None]; p0,p1,p2,p3=map(np.array,(p0,p1,p2,p3))
+    return (1-t)**3*p0+3*(1-t)**2*t*p1+3*(1-t)*t**2*p2+t**3*p3
+def find(cs):
+    """chuỗi r: L(stem, a) — C inner1 — C inner2 — L terminal — C outer — L(stem, top)"""
+    for c in cs:
+        segs=c
+        for i in range(len(segs)-3):
+            t1,p1=segs[i]; t2,p2=segs[i+1]; t3,p3=segs[i+2]
+            if t1=='L' and t2=='C' and t3=='C' and p2[2][1]>p1[-1][1] and p3[-1][0]>p2[-1][0]+80:
+                for j in range(i+3,min(i+6,len(segs))):
+                    if segs[j][0]=='C' and segs[j][1][-1][0]<p3[-1][0]-80 and abs(segs[j][1][-1][0]-p1[-1][0])<2:
+                        return segs[i],segs[i+1],segs[i+2],segs[j]
+    return None
+def thick(st,s1,s2,ou):
+    inner=np.vstack([np.array([[st[0],y] for y in np.linspace(st[1]-80,st[1],40)]),bz(st,*s1),bz(s1[-1],*s2)])
+    prev=ou[0]; outer=bz(*ou)
+    return min(np.min(np.hypot(*(inner-p).T)) for p in outer[outer[:,0]<s1[-1][0]+30])
+def r_join(d,tgt=28.0):
+    cs=GD.parse(d); f=find(cs)
+    if not f: return d,None
+    L,C1,C2,CO=f
+    st=L[1][-1]; a0=st[1]
+    # outer curve start = previous seg end
+    for c in cs:
+        for k,s in enumerate(c):
+            if s is CO: ostart=c[k-1][1][-1]
+    E=C1[1][2]; h2o=list(C1[1][1]); te=np.array(E)-np.array(h2o); te/=np.linalg.norm(te)
+    def setup(dy, phi=math.radians(40)):
+        st[1]=a0+dy; P=np.array(st); ds=np.array([math.sin(phi),math.cos(phi)])
+        # giao tia đầu (từ thân) với tia tiếp tuyến cuối (lùi từ E)
+        A=np.c_[ds,te]; sol=np.linalg.solve(A,np.array(E)-P); X=P+ds*sol[0]
+        h1=P+(X-P)*2/3; h2=np.array(E)+(X-np.array(E))*2/3
+        C1[1][0][:]=list(h1); C1[1][1][:]=list(h2)
+    lo,hi=0.0,60.0
+    for _ in range(30):
+        m=(lo+hi)/2; setup(m)
+        t=thick(st,C1[1],C2[1],(ostart,*CO[1]))
+        if t>tgt: lo=m
+        else: hi=m
+    setup(lo); return GD.fmt(cs),(round(lo,1),round(thick(st,C1[1],C2[1],(ostart,*CO[1])),1))
+
+
+def fit(P, t0, t1):
+    """cubic qua P[0], P[-1], tiếp tuyến t0 (đầu), t1 (cuối); tìm độ dài tay bằng bình phương nhỏ nhất"""
+    P=np.asarray(P); d=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; u=d/d[-1]
+    B=lambda u:[(1-u)**3,3*(1-u)**2*u,3*(1-u)*u**2,u**3]
+    b0,b1,b2,b3=[np.array(x)[:,None] for x in B(u)]
+    base=b0*P[0]+(b1+b2)*0+b3*P[-1]+b1*P[0]+b2*P[-1]
+    A=np.c_[(b1*t0).reshape(-1,1) if False else np.r_[(b1[:,0]*t0[0]),(b1[:,0]*t0[1])], np.r_[(b2[:,0]*-t1[0]),(b2[:,0]*-t1[1])]]
+    r=np.r_[P[:,0]-base[:,0],P[:,1]-base[:,1]]
+    l,_res,_,_=np.linalg.lstsq(A,r,rcond=None); l=np.clip(l,5,None)
+    return P[0]+t0*l[0], P[-1]-t1*l[1]
+def r_join2(d, tgt=28.0, drop=20.0, Lw=70.0):
+    cs=GD.parse(d); L,C1,C2,CO=find(cs)
+    st=L[1][-1]; xs=st[0]
+    for c in cs:
+        for k,s in enumerate(c):
+            if s is CO: ostart=c[k-1][1][-1]
+    tb=C2[1][2]                                   # đáy nhát cắt đầu râu
+    outer=bz(ostart,*CO[1],n=400)                 # đầu râu → thân
+    inner_old=np.vstack([np.array([[xs,y] for y in np.linspace(st[1]-80,st[1],40)]),bz(st,*C1[1]),bz(C1[1][2],*C2[1])])
+    tang=np.gradient(outer,axis=0); tang/=np.linalg.norm(tang,axis=1)[:,None]
+    nrm=np.c_[-tang[:,1],tang[:,0]]               # pháp tuyến; chọn hướng vào trong (xuống)
+    if nrm[200,1]>0: nrm=-nrm
+    told=np.array([np.min(np.hypot(*(inner_old-p).T)) for p in outer])
+    t0=told[0]; tj=told[-1]
+    tnew=tgt+(told-tj)*(t0-tgt)/(t0-tj)
+    pts=outer+nrm*tnew[:,None]
+    pts=pts[pts[:,0]>=xs]                         # cắt ở mép thân
+    # nối điểm cuối về đúng mép thân
+    p_,q_=pts[-1],pts[-2]
+    # giữ nhát cắt đầu râu: điểm đầu = tb
+    pts=np.vstack([tb,pts[1:]])
+    pts=np.vstack([pts,[xs,pts[-1][1]+(pts[-1][1]-pts[-2][1])/(pts[-1][0]-pts[-2][0]+1e-9)*(xs-pts[-1][0])]])
+    pts=pts[::-1]                                 # thân → đầu râu
+    # G88 designer 29/11 "dời điểm nối râu r xuống xíu cho râu cong hơn": mép dưới gần thân võng xuống, điểm nối hạ `drop`
+    sx=pts[:,0]-xs; wgt=np.clip(1-sx/Lw,0,1)**2; pts=pts.copy(); pts[:,1]-=drop*wgt
+    # chia 2 tại điểm có x ~ x của E cũ
+    m=int(np.argmin(abs(pts[:,0]-C1[1][2][0])))
+    tg=lambda i:(pts[min(i+3,len(pts)-1)]-pts[max(i-3,0)])/np.linalg.norm(pts[min(i+3,len(pts)-1)]-pts[max(i-3,0)])
+    t_s=(pts[3]-pts[0]); t_s/=np.linalg.norm(t_s); t_m=tg(m)
+    t_e=np.array(C2[1][2])-np.array(C2[1][1]); t_e/=np.linalg.norm(t_e)
+    h3,h4=fit(pts[m:],t_m,t_e)
+    P0,Pm=pts[0],pts[m]; sol=np.linalg.solve(np.c_[t_s,-t_m],Pm-P0); X=P0+t_s*sol[0]
+    h1=P0+(X-P0)*2/3; h2=Pm+(X-Pm)*2/3
+    st[1]=float(pts[0][1])
+    C1[1][0][:]=list(h1); C1[1][1][:]=list(h2); C1[1][2][:]=list(pts[m])
+    C2[1][0][:]=list(h3); C2[1][1][:]=list(h4)
+    return GD.fmt(cs),(round(st[1],1),)
+
+
+def thin_min(d):
+    cs=GD.parse(d); L,C1,C2,CO=find(cs); st=L[1][-1]
+    for c in cs:
+        for k,s in enumerate(c):
+            if s is CO: os_=c[k-1][1][-1]
+    inner=np.vstack([[[st[0],y] for y in np.linspace(st[1]-80,st[1],40)],bz(st,*C1[1]),bz(C1[1][2],*C2[1])]); outer=bz(os_,*CO[1])
+    return min(np.min(np.hypot(*(inner-p).T)) for p in outer)
+def r_final(d, want):
+    t=want
+    for _ in range(8):
+        dd=GD.smooth_nodes_a(r_join2(d,tgt=t)[0]); m=thin_min(dd); t+=want-m
+        if abs(want-m)<0.3: break
+    return dd,round(m,1)
+
+
+# ---------- G88 áp dụng ----------
+DW = 30.0                       # o e c, bụng b d p q, x, K: rộng thêm (đơn vị)
+W_ADD = 10.0                    # w: rộng hơn bản trước 10 (designer "w hơi rộng quá")
+K_RATIO = 459.0/493.0           # k / x giữ tỉ lệ bản v0.935 (designer chọn phương án B)
+LAI_THIN, LAI_THICK = 1.2*1.2, 1.2   # móc chân chéo kiểu x: nét mảnh lài 20 % + "cao lài đồng loạt 20 %"; nét dày 20 %
+LAI_X = 1.2                     # K theo X: 20 %
+R_DROP = 20.0                   # râu r: điểm nối hạ 20
+HOOK_REF = {"Regular": {"x": {"thin": {"H": 85.19, "lJ": 0.40884, "lT": 0.41740, "ang": 0.48604, "off": 0.98824}, "thick": {"H": 71.51, "lJ": 0.40702, "lT": 0.39838, "ang": 0.56571, "off": 0.89021}},
+                          "X": {"thin": {"H": 154.0, "lJ": 0.60101, "lT": 0.26398, "ang": 0.47135, "off": 0.70590}, "thick": {"H": 154.0, "lJ": 0.60101, "lT": 0.26398, "ang": 0.47135, "off": 0.41996}}},
+            "Bold":    {"x": {"thin": {"H": 80.06, "lJ": 0.44557, "lT": 0.44576, "ang": 0.28080, "off": 1.08099}, "thick": {"H": 67.83, "lJ": 0.39891, "lT": 0.39872, "ang": 0.56585, "off": 0.86939}},
+                          "X": {"thin": {"H": 168.0, "lJ": 0.60100, "lT": 0.26402, "ang": 0.47131, "off": 0.72031}, "thick": {"H": 168.0, "lJ": 0.60100, "lT": 0.26402, "ang": 0.47131, "off": 0.38126}}}}
+# móc chân chéo x / X bản v0.935 (trước G89) — gốc cố định cho G88 (G89 FLARE_KY làm móc x đầu vào đổi không đều → không đọc lại)
+def _sw(s,y=270): return 2*hs(s,y)*math.cos(math.atan(s['b']))
+def _ref_w(d):
+    S=strokes(GD.parse(d)); W=sorted(_sw(s) for s in S if abs(s['b'])>0.01 and _sw(s)>15); return W[0],W[-1]
+def _sp_x(h):
+    def f(S):
+        for s in S:
+            if s['b']>0: setD(s,0,-h,535,h)
+            else: setD(s,0,h,535,-h)
+    return f
+def _sp_v(h,top=535):
+    def f(S):
+        for s in S: setD(s,0,0,top,h if s['b']>0 else -h)
+    return f
+def _sp_w(h):
+    def f(S):
+        S2=sorted(S,key=lambda s:c_at(s,270)); D=[(-h/2,-h),(-h/2,0),(h/2,0),(h/2,h)]
+        for s,(d0,d1) in zip(S2,D): setD(s,0,d0,535,d1)
+    return f
+def _sp_k(D,top,yarm,yleg,ref):
+    def f(S):
+        for s in S:
+            if abs(s['b'])<0.01: fixed(s); continue
+            if s['b']>0: setD(s,yarm,0,top,D)
+            else: setD(s,yleg,0,0,D)
+            cur=_sw(s); tgt=ref[0] if cur<60 else ref[1]
+            s['r']*=tgt/(cur*s['r']*math.cos(math.atan(s['b']+s['beta']))/math.cos(math.atan(s['b'])))
+    return f
+def _lai(P,kt,kk):
+    out={}
+    for nm,kf in (('thin',kt),('thick',kk)):
+        t=dict(P[nm]); t['off']=t['off']/kf; t['H']=t['H']*kf; out[nm]=t
+    return out
+def build_weight(O, w, thin_t):
+    """chữ gốc mới cho một master (Regular / Bold)"""
+    N={}
+    for ch in 'oe': N[ch]=GD.smooth_nodes_a(widen_round(O[f'{ch}-{w}'],DW))
+    N['c']=GD.smooth_nodes_a(widen_c(O[f'c-{w}'],DW))
+    for ch,sd in (('b',1),('p',1),('d',-1),('q',-1)): N[ch]=GD.smooth_nodes_a(widen_bowl(O[f'{ch}-{w}'],DW,sd))
+    x0=remap(O['x-'+w],_sp_x(DW/2))[0]
+    Px=_lai(HOOK_REF[w]['x'],LAI_THIN,LAI_THICK)
+    N['x']=GD.smooth_nodes_a(set_inner(x0,Px,(0.0,535.0))[0])
+    PX=_lai(HOOK_REF[w]['X'],LAI_X,LAI_X)
+    xa,xb=ink(N['x'])
+    for ch in 'vy':
+        d=drop_collinear(straighten_outer(O[f'{ch}-{w}'],(535.0,))[0])
+        a0,b0=ink(d); d=remap(d,_sp_v(((xb-xa)-(b0-a0))/2))[0]
+        N[ch]=GD.smooth_nodes_a(set_inner(d,Px,(535.0,))[0])
+    d=drop_collinear(straighten_outer(O['w-'+w],(535.0,))[0])
+    a0,b0=ink(d); a1,b1=ink(O['w-'+w]); d=remap(d,_sp_w(((b1-a1)+W_ADD-(b0-a0))/2))[0]
+    wa,wb=ink(d); N['w']=GD.smooth_nodes_a(set_inner(d,Px,(535.0,),skip=lambda f:abs(f['T'][0]-(wa+wb)/2)<120)[0])
+    refX=_ref_w(O['X-'+w]); refx=_ref_w(O['x-'+w])
+    def mkK(D):
+        d=drop_collinear(straighten_outer(O['K-'+w],(0.0,700.0))[0]); stR=spans(d,200)[0][1]
+        d=remap(d,_sp_k(D,700,340,409,refX),keep=lambda p:p[0]<=stR+1)[0]
+        d=set_inner(d,PX,(0.0,700.0))[0]; return GD.smooth_nodes_a(no_hook(d,(0.0,700.0),lambda f:f['T'][1]<1)[0])
+    def mkk(D):
+        d=drop_collinear(straighten_outer(merge_cc(O['k-'+w],(0.0,535.0)),(0.0,535.0))[0]); stR=spans(d,150)[0][1]
+        d=remap(d,_sp_k(D,535,300,326,refx),keep=lambda p:p[0]<=stR+1)[0]
+        d=set_inner(d,Px,(0.0,535.0))[0]; return GD.smooth_nodes_a(no_hook(d,(0.0,535.0),lambda f:f['T'][1]<1)[0])
+    for ch,mk,tgt in (('K',mkK,(lambda a,b:(b-a)+DW)(*ink(O['K-'+w]))),('k',mkk,K_RATIO*(xb-xa))):
+        D=30.0
+        for _ in range(6):
+            a2,b2=ink(mk(D)); D+=tgt-(b2-a2)
+        N[ch]=mk(D)
+    N['r']=r_final(O['r-'+w],thin_t)[0]
+    return N
+def widen_horn(d, old_o, dW):
+    """ơ (sừng liền vòng ngoài): phần o giãn như widen_round, sừng (x > mép phải o) dời +dW/2 nguyên khối; dấu dời theo tâm"""
+    ob=[_bb(P) for P in GD.polys(GD.parse(old_o))]; o_out=max(ob,key=lambda b:b[2]-b[0]); o_in=min(ob,key=lambda b:b[2]-b[0])
+    cs=GD.parse(d); gb=[_bb(P) for P in GD.polys(cs)]
+    i_in=min(range(len(cs)),key=lambda i:sum(abs(u-v) for u,v in zip(gb[i],o_in)))
+    i_out=min(range(len(cs)),key=lambda i:abs(gb[i][0]-o_out[0])+abs(gb[i][1]-o_out[1])+abs(gb[i][3]-o_out[3]) if i!=i_in else 1e9)
+    x0,x1=o_out[0],o_out[2]; cx=(x0+x1)/2; f=(x1-x0+dW)/(x1-x0)
+    a,b=o_in[0],o_in[2]; cc=(a+b)/2; g=(b-a+dW)/(b-a)
+    seen=set()
+    for i,c in enumerate(cs):
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p))
+                if i==i_in: p[0]=cc+(p[0]-cc)*g
+                elif i==i_out: p[0]=p[0]+dW/2 if p[0]>x1 else cx+(p[0]-cx)*f
+    return GD.fmt(cs)
+ACC = {'o':'òóôõöọỏốồổỗộơớờởỡợ','e':'èéêëẹẻẽếềểễệ','c':'ç','d':'đ','y':'ýỳỷỹỵÿ'}
+def _bb(P): return (min(p[0] for p in P),min(p[1] for p in P),max(p[0] for p in P),max(p[1] for p in P))
+def _accent(old_base, new_base, glyph):
+    """thay phần chữ gốc trong glyph có dấu; dấu dời theo tâm chữ (sừng ơ: theo mép phải)"""
+    ob=[_bb(P) for P in GD.polys(GD.parse(old_base))]
+    cs=GD.parse(glyph); gb=[_bb(P) for P in GD.polys(cs)]
+    base_i=[]; 
+    for b in ob:
+        m=sorted((sum(abs(u-v) for u,v in zip(b,g)),i) for i,g in enumerate(gb) if i not in base_i)
+        if not m or m[0][0]>40: return None
+        base_i.append(m[0][1])
+    oa,obb=ink(old_base); na,nb=ink(new_base); dc=((na+nb)-(oa+obb))/2; dr=nb-obb
+    new_cs=GD.parse(new_base); out=[]
+    for i,c in enumerate(cs):
+        if i in base_i: continue
+        b=gb[i]; dx=dr if (b[0]>(oa+obb)/2 and b[1]>200 and b[3]<620) else dc
+        seen=set()
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p)); p[0]+=dx
+        out.append(c)
+    return GD.fmt(new_cs+out)
+def apply(O, TW, thin):
+    """O: outlines (sau ghép). thin: {'Regular': t, 'Bold': t} nét mảnh cong (nối râu r)"""
+    old={k:v for k,v in O.items()}
+    R=build_weight(old,'Regular',thin['Regular']); B=build_weight(old,'Bold',thin['Bold'])
+    bad=[]; done=[]
+    for ch in R:
+        if not GD.horn_compat(R[ch],B[ch]): bad.append(ch); continue
+        O[f'{ch}-Regular']=R[ch]; O[f'{ch}-Bold']=B[ch]
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(R[ch],B[ch],t)
+        done.append(ch)
+    miss=[]
+    for base,chars in ACC.items():
+        if base not in done: continue
+        for a in chars:
+            if f'{a}-Regular' not in O: continue
+            res={}
+            for w in ['Regular','Bold']+list(TW):
+                r_=_accent(old[f'{base}-{w}'],O[f'{base}-{w}'],old[f'{a}-{w}'])
+                if r_ is None: break
+                res[w]=r_
+            else:
+                O.update({f'{a}-{w}':v for w,v in res.items()}); continue
+            fb={'ç':lambda d,w:widen_c(d,DW),'đ':lambda d,w:widen_bowl(d,DW,-1)}.get(a)
+            if a in 'ơớờởỡợ': fb=lambda d,w:widen_horn(d,old[f'o-{w}'],DW)
+            if fb:
+                rR=GD.smooth_nodes_a(fb(old[f'{a}-Regular'],'Regular')); rB=GD.smooth_nodes_a(fb(old[f'{a}-Bold'],'Bold'))
+                if GD.horn_compat(rR,rB):
+                    O[f'{a}-Regular']=rR; O[f'{a}-Bold']=rB
+                    for w,t in TW.items(): O[f'{a}-{w}']=GD.lerp_d(rR,rB,t)
+                    continue
+            miss.append(a)
+    return done,bad,miss
+
+
+# ---------- G89b chân loe thân đứng dựng từ bản vẽ (a æ 1 4 7 …) không qua FLARE_KY: cao thêm FL_UP, giữ bề ngang ----------
+FL_LINES = (0.0, 535.0, 700.0, 698.6, -201.0)
+def stem_flare_up(d, k):
+    """chân loe: chuỗi 1–2 cung C từ mũi (trên đường chân / đỉnh) tới mép nét (đoạn L dài > 40, đứng hoặc chéo).
+    Co giãn dọc quanh mũi × k; điểm nối J trượt theo mép nét; bề ngang loe giữ."""
+    cs=GD.parse(d); n=0
+    for c in cs:
+        segs=[(kk,ps) for kk,ps in c if ps]; m=len(segs)
+        st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]          # st[i] = điểm cuối seg i (seg 0 = M)
+        used=set()
+        for i in range(m):
+            tip=st[i]
+            if not any(abs(tip[1]-L)<0.6 for L in FL_LINES): continue
+            for dr in (1,-1):
+                chain=[]; j=i
+                while True:
+                    sj = j+1 if dr>0 else j
+                    if sj<1 or sj>=m or segs[sj][0]!='C' or len(chain)>=2: break
+                    chain.append(sj); j = j+1 if dr>0 else j-1
+                if not chain: continue
+                Jidx = j                                             # điểm cuối chuỗi
+                nxt = Jidx+1 if dr>0 else Jidx
+                if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
+                J=st[Jidx]; q=st[nxt] if dr>0 else st[nxt-1]
+                if math.dist(J,q)<40 or not (8<abs(J[1]-tip[1])<200) or abs(J[0]-tip[0])<4: continue
+                if (q[1]-J[1])*(J[1]-tip[1])<=0 or abs(q[1]-J[1])<30: continue
+                key=tuple(sorted(chain))
+                if key in used: continue
+                used.add(key)
+                h=J[1]-tip[1]; ty=tip[1]+h*k
+                ux=(q[0]-J[0])/(q[1]-J[1]); Jx=J[0]+ux*(ty-J[1])
+                dxJ=Jx-J[0]; pts=[]
+                for sj in chain:
+                    for p in segs[sj][1]:
+                        if p is tip or any(p is x for x in pts): continue
+                        pts.append(p)
+                if not any(J is x for x in pts): pts.append(J)
+                for p in pts:
+                    fr=(p[1]-tip[1])/h
+                    p[0]+=dxJ*fr; p[1]=tip[1]+(p[1]-tip[1])*k
+                n+=1
+    return GD.fmt(cs),n
+
+G89B_CH = 'aàáảãạăằắẳẵặâầấẩẫậäåæ147₫™'      # chân loe dựng từ bản vẽ, không qua FLARE_KY (đo: không đổi khi FLARE_KY × 1.2)
+def apply_g89b(O, k):
+    n=0
+    for key in list(O):
+        ch=key.rsplit('-',1)[0]
+        if ch in G89B_CH: O[key]=stem_flare_up(O[key],k)[0]; n+=1
+    return n
