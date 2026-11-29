@@ -2163,7 +2163,7 @@ def main():
     if '?-Regular' in G and '2-Regular' in G:                     # G79 ? nét mảnh đỉnh = số 2
         rr = {}
         for w in ('Regular', 'Bold'):
-            v_ = sorted(_vhits(G[f'2-{w}'], 190.0)); rr[w] = q_fix(G[f'?-{w}'], v_[-1] - v_[-2])
+            rr[w] = (q_new() if w == 'Regular' else q_new(34.0, 28.0, 164.0), 0.0)     # G79c bản vẽ mới
         if all(v[1] is not None for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
             for w in ('Regular', 'Bold'): G[f'?-{w}'] = rr[w][0]
             for w, t in TW.items(): G[f'?-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
@@ -2179,7 +2179,7 @@ def main():
                                 if id(p) in seen: continue
                                 seen.add(id(p)); p[0], p[1] = A_ - p[0], B_ - p[1]
                     rq[w] = fmt(cs_)
-                if horn_compat(rq['Regular'], rq['Bold']) and horn_compat(rq['Regular'], G['¿-Regular']):
+                if horn_compat(rq['Regular'], rq['Bold']):
                     for w in ('Regular', 'Bold'): G[f'¿-{w}'] = rq[w]
                     for w, t in TW.items(): G[f'¿-{w}'] = lerp_d(rq['Regular'], rq['Bold'], t)
                     print('G79 ¿ = ? xoay')
@@ -3572,6 +3572,120 @@ def q_fix(d, thin, top=711.0):
     dy=(top-thin)-N[1]
     for p in (N,h1,h2): p[1]+=dy
     return fmt(cs),dy
+
+# ---- G79b làm mượt chuỗi cong (designer 29/11 "các đường cong không smooth", "kiểm tra độ gợn tự nhiên cho cả regular và bold"):
+#      mỗi chuỗi C liền giữa 2 góc: tối ưu nút trong (±6 u, ±12°) + tay nắm — G2 ở nút, độ cong biến thiên đều, bám hình cũ
+import numpy as np
+def _fc_bz(q,t):
+    t=np.asarray(t)[:,None]; return (1-t)**3*q[0]+3*(1-t)**2*t*q[1]+3*(1-t)*t*t*q[2]+t**3*q[3]
+def _fc_kap(q,t):
+    d1=3*(1-t)**2*(q[1]-q[0])+6*(1-t)*t*(q[2]-q[1])+3*t*t*(q[3]-q[2])
+    d2=6*(1-t)*(q[2]-2*q[1]+q[0])+6*t*(q[3]-2*q[2]+q[1])
+    return (d1[0]*d2[1]-d1[1]*d2[0])/max(np.hypot(*d1)**3,1e-9)
+def fair_chain(qs, dev=6.0, ang=12.0):
+    from scipy.optimize import minimize
+    """qs: list cubic (np arrays 4x2) nối G1; giữ 2 đầu + hướng 2 đầu; tối ưu nút trong (±dev, ±ang°) + độ dài tay nắm:
+    độ cong liền (G2) + biến thiên đều, bám hình cũ"""
+    n=len(qs); Q=[np.array(q,float) for q in qs]
+    ref=np.vstack([_fc_bz(q,np.linspace(0,1,25)) for q in Q])
+    P=[Q[0][0]]+[q[3] for q in Q]
+    tang=[]
+    for i in range(n+1):
+        if i==0: v=Q[0][1]-Q[0][0]
+        elif i==n: v=Q[-1][3]-Q[-1][2]
+        else: v=(Q[i-1][3]-Q[i-1][2])/max(np.hypot(*(Q[i-1][3]-Q[i-1][2])),1e-9)+(Q[i][1]-Q[i][0])/max(np.hypot(*(Q[i][1]-Q[i][0])),1e-9)
+        tang.append(math.atan2(v[1],v[0]))
+    lens=[]
+    for q in Q: lens+= [np.hypot(*(q[1]-q[0])), np.hypot(*(q[3]-q[2]))]
+    x0=[]; bnd=[]
+    for i in range(1,n): x0+=[0,0,0]; bnd+=[(-dev,dev),(-dev,dev),(-math.radians(ang),math.radians(ang))]
+    x0+=lens; bnd+=[(max(2,l*0.3),l*2.5+5) for l in lens]
+    def build(x):
+        pts=[P[0].copy()]; th=[tang[0]]
+        for i in range(1,n):
+            dx,dy,da=x[3*(i-1):3*i]; pts.append(P[i]+np.array([dx,dy])); th.append(tang[i]+da)
+        pts.append(P[n].copy()); th.append(tang[n])
+        L=x[3*(n-1):]
+        qs2=[]
+        for i in range(n):
+            a=pts[i]; b=pts[i+1]; ua=np.array([math.cos(th[i]),math.sin(th[i])]); ub=np.array([math.cos(th[i+1]),math.sin(th[i+1])])
+            qs2.append(np.array([a,a+ua*L[2*i],b-ub*L[2*i+1],b]))
+        return qs2
+    def cost(x):
+        q2=build(x); ks=[]; jumps=0
+        for j,q in enumerate(q2):
+            kk=[_fc_kap(q,t) for t in np.linspace(0,1,21)]
+            if j>0: jumps+=(kk[0]-ks[-1])**2
+            ks+=kk
+        ks=np.array(ks); sm=np.sum(np.diff(ks)**2)
+        sign=0
+        cur=np.vstack([_fc_bz(q,np.linspace(0,1,25)) for q in q2])
+        d=np.min(np.hypot(*(cur[:,None,:]-ref[None,:,:]).transpose(2,0,1)),axis=1)
+        return sm*1e6+jumps*1e8+np.sum(d**2)*0.5
+    r=minimize(cost,x0,method='L-BFGS-B',bounds=bnd,options={'maxiter':400})
+    return build(r.x)
+def _fc_chains(c, corner=10.0):
+    """chuỗi đoạn C liền (G1 ≤ corner°) trong contour → list (i0,i1) chỉ số segs"""
+    segs=[(k,ps) for k,ps in c if k in 'LC']; n=len(segs)
+    st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+    def smooth_at(i):  # nút cuối seg i nối seg i+1
+        (k1,a),(k2,b)=segs[i],segs[(i+1)%n]
+        if k1!='C' or k2!='C': return False
+        v1=np.subtract(a[2],a[1]); v2=np.subtract(b[0],a[2])
+        if np.hypot(*v1)<1e-6 or np.hypot(*v2)<1e-6: return False
+        cs=np.dot(v1,v2)/np.hypot(*v1)/np.hypot(*v2); return math.degrees(math.acos(max(-1,min(1,cs))))<corner
+    out=[]; i=0
+    # bắt đầu từ một góc
+    starts=[i for i in range(n) if not smooth_at(i)]
+    if not starts: return segs,st,[]
+    s0=(starts[0]+1)%n; i=s0; cur=[]
+    for _ in range(n):
+        if segs[i][0]=='C': cur.append(i)
+        if not smooth_at(i) or segs[i][0]!='C':
+            if len(cur)>=2: out.append(cur)
+            cur=[]
+        i=(i+1)%n
+    return segs,st,out
+def fair_glyph(d):
+    cs=parse(d); n=0
+    for c in cs:
+        segs,st,ch=_fc_chains(c)
+        for idx in ch:
+            qs=[np.array([st[i]]+[list(p) for p in segs[i][1]],float) for i in idx]
+            q2=fair_chain(qs)
+            for j,i in enumerate(idx):
+                ps=segs[i][1]
+                ps[0][0],ps[0][1]=q2[j][1]; ps[1][0],ps[1][1]=q2[j][2]; ps[2][0],ps[2][1]=q2[j][3]
+            n+=1
+    return fmt(cs),n
+
+# ---- G79c dấu ? theo bản vẽ Figma 2447:780 (designer 29/11 "làm lại theo bản vẽ"): quy đổi 285.19 px = 714 u (đỉnh 711, đáy chấm −3);
+#      Bold: hông phải + 2 tay nắm dời cứng +34, đáy cổ phải +28 (chênh ? cũ), chấm Ø 119.5 → 164; nét mảnh đỉnh giữ như bản vẽ (42.5)
+Q_HOOK="M74.5 0 C23 0 0 33.4992 0 33.4992 L0 92.9992 C10.6667 70.9992 38 16.9992 75.5 16.9992 C113 16.9992 113 51 107 68.4992 C92.5667 110.594 53.5 109.5 61.5 198.999 L84.5 198.999 C84.5 123 141 113.499 148 68.4992 C155 23.4992 121 0 74.5 0 Z"
+Q_S=714.0/285.193; Q_BASE=285.193-3.0/Q_S
+def q_conv(d,ox=0.0,oy=0.0):
+    toks=re.findall(r'[MLCZ]|-?[\d.]+(?:e-?\d+)?',d); out=''; i=0
+    while i<len(toks):
+        t=toks[i]
+        if t in 'MLCZ': out+=t; i+=1; continue
+        x=float(toks[i])+ox; y=float(toks[i+1])+oy; i+=2
+        out+='%.2f %.2f '%(x*Q_S,(Q_BASE-y)*Q_S)
+    return out
+def q_new(dT=0.0,dN=0.0,dot=119.46):
+    cs=parse(q_conv(Q_HOOK)); c=cs[0]; seen=set()
+    segs=[(k,ps) for k,ps in c if k in 'LC']
+    iL=[i for i,(k,ps) in enumerate(segs) if k=='L'][-1]
+    L_=segs[iL][1]; C1=segs[iL+1][1]; C2=segs[iL+2][1]
+    st_L=segs[iL-1][1][-1]                                           # đáy cổ trái
+    for p in (L_[0],C1[0]): p[0]+=dN                              # đáy cổ phải + tay nắm đứng: dời cứng dN
+    for p in (C1[1],C1[2],C2[0]): p[0]+=dT                         # hông phải + 2 tay nắm: dời cứng dT (giữ tiếp tuyến)
+    C2[1][0]+=dT*0.3                                               # tay nắm sát đỉnh (ngang) — giữ tiếp tuyến ngang ở đỉnh
+    r=dot/2; cy=-3.0+r
+    cx=(L_[0][0]+st_L[0])/2                                    # chấm căn giữa đáy cổ (designer 29/11 "dấu chấm phải canh ngay glyph đáy dưới")
+    k=0.5523*r
+    dotd=('M%.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fC%.2f %.2f %.2f %.2f %.2f %.2fZ'%
+        (cx+r,cy, cx+r,cy+k, cx+k,cy+r, cx,cy+r, cx-k,cy+r, cx-r,cy+k, cx-r,cy, cx-r,cy-k, cx-k,cy-r, cx,cy-r, cx+k,cy-r, cx+r,cy-k, cx+r,cy))
+    return fmt(cs)+' '+dotd
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
