@@ -1163,7 +1163,7 @@ def ae_total(d, tgt):
 
 def apply_g103(O, TW, tR=150.6, tB=172.8):
     if 'Æ-Regular' not in O: return False
-    rr={w:GD.smooth_nodes_a(ae_total(ae_x(O[f'Æ-{w}'],w),tR if w=='Regular' else tB)) for w in ('Regular','Bold')}
+    rr={w:GD.smooth_nodes_a(ae_total(ae_x(ae_shear2(O[f'Æ-{w}'],AE_SLANT),w),tR if w=='Regular' else tB)) for w in ('Regular','Bold')}
     if not GD.horn_compat(rr['Regular'],rr['Bold']): return False
     for w in ('Regular','Bold'): O[f'Æ-{w}']=rr[w]
     for w,t in TW.items(): O[f'Æ-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
@@ -1246,3 +1246,51 @@ def apply_g104(O, TW):
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
         done.append(ch)
     return ''.join(done)
+
+# ---------- G105 Œ = D lật ngang ∪ E (designer 29/11 "Œ nên dùng ghép với chữ D lật ngang") · Æ phần A nghiêng thêm AE_SLANT (designer chọn +80; thân E + loe chân thân E đứng yên) ----------
+AE_SLANT = 80.0
+def _tf(d,f):
+    cs=GD.parse(d); seen=set()
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) not in seen: seen.add(id(p)); p[0],p[1]=f(p[0],p[1])
+    return cs
+def oe_from_D(dD, dE):
+    PD=[p for Q in GD.polys(GD.parse(dD)) for p in Q]; xr=max(p[0] for p in PD)
+    sp=GD._hspans(dD,350.0); stl,str_=sp[0]
+    csD=_tf(dD,lambda x,y:(xr-x,y))
+    spE=GD._hspans(dE,500.0); el=spE[0][0]; dx=(xr-str_)-el
+    csE=_tf(dE,lambda x,y:(x+dx,y))
+    out=GD._op(GD._pp(GD.fmt(csD)),GD._pp(GD.fmt(csE)),GD.pathops.PathOp.UNION); out.convertConicsToQuads()
+    return GD._pd(out)
+def ae_shear2(d, D):
+    # mép trái thân E: nhỏ nhất của mép trên / dưới thanh (trên 333.6, dưới 332.6) − 1 — mọi điểm thân E đứng yên
+    xs=[]
+    for y in (100.0,500.0):
+        sp=GD._hspans(d,y); xs.append([s for s in sp if s[1]-s[0]>60][-1][0])
+    xstem=min(xs)-1.0
+    cs=GD.parse(d); seen=set(); moved=set()
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p))
+                if p[0]<xstem-0.5 and not (p[1]<165 and p[0]>xstem-70): p[0]-=D*(1-p[1]/700.0); moved.add(id(p))   # loe chân thân E đứng yên
+    # lòng tam giác (contour nhỏ): đỉnh nằm trên thân E (không dời) kề đỉnh đã dời → trượt dọc thân tới giao mép chéo mới
+    for c in cs[1:]:
+        segs=[(k,ps) for k,ps in c if ps]; st=[ps[-1] for _,ps in segs]; n=len(st)
+        for i,p in enumerate(st):
+            if id(p) in moved: continue
+            a=st[i-1]; b=st[i-2]
+            if id(a) in moved and id(b) in moved and abs(a[1]-b[1])>50 and p[1]>a[1]+5:
+                k=(a[0]-b[0])/(a[1]-b[1])
+                if abs(k)>1e-6: p[1]=a[1]+(p[0]-a[0])/k
+    return GD.fmt(cs)
+
+def apply_g105(O, TW):
+    rr={w:oe_from_D(O[f'D-{w}'],O[f'E-{w}']) for w in ('Regular','Bold')}
+    if not GD.horn_compat(rr['Regular'],rr['Bold']): return False
+    for w in ('Regular','Bold'): O[f'Œ-{w}']=rr[w]
+    for w,t in TW.items(): O[f'Œ-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+    return True
