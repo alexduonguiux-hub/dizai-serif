@@ -2169,7 +2169,7 @@ def main():
                 n80.append(ch)
         print('G80 dấu phẩy / dấu hỏi:', len(n80), ''.join(n80))
     if 'T-Regular' in G and 'E-Regular' in G:                     # G81 loe T = loe E
-        rr = {w: t_flare(G[f'T-{w}'], G[f'E-{w}']) for w in ('Regular', 'Bold')}
+        rr = {w: t_flare_e(G[f'T-{w}'], G[f'E-{w}']) for w in ('Regular', 'Bold')}
         if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
             for w in ('Regular', 'Bold'): G[f'T-{w}'] = rr[w]
             for w, t in TW.items(): G[f'T-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
@@ -3776,7 +3776,7 @@ def quote_set(C, G, w):
 
 # ---- G81 loe thanh ngang T = loe E (designer 29/11 "loe thanh ngang T không bằng của E"): T 82 / 124 → E 130.2 / 181.2 (rộng × cao, cùng tay nắm);
 #      thanh phẳng giữa thân và loe ≥ 15 u — Regular giữ bề ngang T, Bold rộng thêm cho đủ chỗ; trái = phải đối xứng qua trục thân
-def t_flare(dT, dE, flat=15.0):
+def t_flare_e(dT, dE, flat=15.0):
     cE = parse(dE)[0]; segs = [(k, ps) for k, ps in cE if k in 'LC']; st = [cE[0][1][0]] + [ps[-1] for _, ps in segs[:-1]]
     fl = None
     for i, (k, ps) in enumerate(segs):
