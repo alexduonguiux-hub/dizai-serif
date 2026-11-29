@@ -3056,9 +3056,12 @@ def four_open(stemL, stemR, foot, T, tb, k, bt=FOUR_TOP):
     Rf = lambda p: (stemR + (p[0] - f0[0])*k, bt + (p[1] - f0[1])*k)
     fa, h1, h2, f3, f4 = map(Rf, (_f4(154, 174), _f4(165.497, 174), _f4(175.857, 167.061), _f4(180.234, 156.431), _f4(187, 140)))
     a0 = _f4(116, 43); a1 = _f4(152, 0); yL = a1[1] - (stemR - stemL)*(a1[1] - a0[1])/(a1[0] - a0[0])
-    o0 = (0.0, bt); oh = _f4(30.1127, 135.063); om = _f4(43, 103.626); oh2 = _f4(55.8873, 72.1888); ot = _f4(46, 13)
+    ot = _f4(46, 13); yb0 = _f4(0, 174)[1]; sy = (ot[1] - bt)/(ot[1] - yb0)      # G71b nhánh co giãn đứng theo mặt thanh → giữ độ cong bản vẽ
+    V = lambda p: (p[0], ot[1] - (ot[1] - p[1])*sy)
+    o0 = (0.0, bt); oh = V(_f4(30.1127, 135.063)); om = V(_f4(43, 103.626)); oh2 = V(_f4(55.8873, 72.1888))
     tbd = (oh[0] - o0[0], oh[1] - o0[1]); tm = (oh2[0] - om[0], oh2[1] - om[1])
-    ib = T/math.sin(math.atan2(tbd[1], tbd[0])); im = T/math.sin(math.atan2(tm[1], tm[0]))
+    hr_ = T/34.0                                                    # G71b nhánh trái theo đúng bản vẽ (designer 29/11), trục HAIR co theo LINE_T
+    ib = 19*FOUR_FS*hr_; im = (66 - 43)*FOUR_FS*hr_
     it = (ot[0] + (99 - 46)*FOUR_FS*k, ot[1]); imid = (om[0] + im, om[1])
     ihd = (imid[0] - tm[0], imid[1] - tm[1]); ihu = (imid[0] + tm[0], imid[1] + tm[1]); ib_ = (o0[0] + ib, bt)
     f = lambda *pts: ' '.join('%.2f %.2f' % p for p in pts)
