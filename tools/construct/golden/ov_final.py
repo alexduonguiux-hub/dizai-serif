@@ -37,6 +37,7 @@ import g88
 done, bad, miss = g88.apply(O, GD.TW, {'Regular': GD.RING_T['Regular'], 'Bold': GD.RING_T['Bold']})
 print('G88:', ''.join(done), '| lệch R/B:', ''.join(bad) or '—', '| chữ có dấu chưa khớp:', ''.join(miss) or '—')
 # G100 W dựng từ w (1 thanh giữa), móc đầu nét kiểu X
+print('G102 ø ð œ æ ¢ þ theo o e c p:', g88.apply_g102(O, GD.TW))
 print('G100 W từ w:', g88.apply_g100(O, GD.TW))
 # G89b chân loe dựng từ bản vẽ (a æ 1 4 7 ₫ ™): cao thêm FL_UP như FLARE_KY
 print('G89b chân loe bản vẽ +20 %:', g88.apply_g89b(O, GD.FL_UP), 'glyph·weight')

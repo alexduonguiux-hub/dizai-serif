@@ -1041,3 +1041,48 @@ def apply_g101(O, TW):
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
         done.append(ch)
     return ''.join(done)
+
+# ---------- G102 glyph dựng từ o e c p (designer 29/11 "các glyph dựng từ p d q / o e / ae update cùng đợt chỉnh size chưa"):
+# ø ð = o, œ = o + e, æ = a + e (chỉ phần e), ¢ = c: dời ngang từng khúc theo lòng (nét đứng hai bên giữ dày, lòng giãn DW); þ = p (widen_bowl) ----------
+def _counters(d):
+    cs=GD.parse(d); P=GD.polys(cs); bb=[(min(p[0] for p in Q),max(p[0] for p in Q),min(p[1] for p in Q),max(p[1] for p in Q)) for Q in P]
+    o=max(range(len(P)),key=lambda i:(bb[i][1]-bb[i][0])*(bb[i][3]-bb[i][2]))
+    return [b for i,b in enumerate(bb) if i!=o]
+def pw_shift(d, knots):
+    """dời ngang: x' = x + nội suy tuyến tính theo knots [(x, dx)…], ngoài khoảng giữ dx đầu / cuối"""
+    xs=[k[0] for k in knots]; ds=[k[1] for k in knots]
+    def f(x):
+        if x<=xs[0]: return ds[0]
+        if x>=xs[-1]: return ds[-1]
+        for i in range(len(xs)-1):
+            if xs[i]<=x<=xs[i+1]: return ds[i]+(ds[i+1]-ds[i])*(x-xs[i])/(xs[i+1]-xs[i])
+    cs=GD.parse(d); seen=set()
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) not in seen: seen.add(id(p)); p[0]+=f(p[0])
+    return GD.fmt(cs)
+def g102_one(ch, d):
+    h=DW/2
+    if ch=='þ': return widen_bowl(d,DW,1)
+    C=sorted(_counters(d),key=lambda b:b[0])
+    if ch in 'øð':
+        a=min(b[0] for b in C); b_=max(b[1] for b in C); return pw_shift(d,[(a,-h),(b_,h)])
+    if ch=='œ':
+        o_,e_=C[0],C[-1]; return pw_shift(d,[(o_[0],-h),(max(b[1] for b in C[:-1]),h),(e_[0],h),(e_[1],h+DW)])
+    if ch=='æ':
+        e_=C[-1]; return pw_shift(d,[(e_[0],0.0),(e_[1],DW)])
+    if ch=='¢':
+        sp=GD._hspans(d,270.0); xL=sp[0][1]; xR=max(p[0] for Q in GD.polys(GD.parse(d)) for p in Q)
+        return c_term(pw_shift(d,[(xL,-h),(xR-1,h)]))            # + nhát cắt đầu nét như c (G93)
+    return d
+def apply_g102(O, TW):
+    done=[]
+    for ch in 'øðœæ¢þ':
+        if f'{ch}-Regular' not in O: continue
+        rr={w:GD.smooth_nodes_a(g102_one(ch,O[f'{ch}-{w}'])) for w in ('Regular','Bold')}
+        if not GD.horn_compat(rr['Regular'],rr['Bold']): continue
+        for w in ('Regular','Bold'): O[f'{ch}-{w}']=rr[w]
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+        done.append(ch)
+    return ''.join(done)
