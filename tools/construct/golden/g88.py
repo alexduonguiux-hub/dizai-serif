@@ -711,12 +711,67 @@ def flare_spread(d, tgt, thin_max=60.0, Hmin=90.0):
                     xl_=J[0]+b*(p[1]-J[1]); p[0]=xl_+(p[0]-xl_)*f
                 n+=1
     return GD.fmt(cs),n
+def _chains(cs, ref, Hmin=8.0):
+    """mọi chuỗi cung loe: (tip, J, b, điểm trong chuỗi, bề dày nét)"""
+    out=[]
+    for c in cs:
+        segs=[(kk,ps) for kk,ps in c if ps]; m=len(segs)
+        st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+        for i in range(m):
+            tip=st[i]
+            if not any(abs(tip[1]-L)<0.6 for L in FL_LINES): continue
+            for dr in (1,-1):
+                chain=[]; j=i
+                while True:
+                    sj=j+1 if dr>0 else j
+                    if sj<1 or sj>=m or segs[sj][0]!='C' or len(chain)>=2: break
+                    chain.append(sj); j=j+1 if dr>0 else j-1
+                if not chain: continue
+                nxt=j+1 if dr>0 else j
+                if nxt<1 or nxt>=m or segs[nxt][0]!='L': continue
+                J=st[j]; q=st[nxt] if dr>0 else st[nxt-1]
+                if math.dist(J,q)<40 or not (Hmin<abs(J[1]-tip[1])<260) or abs(J[0]-tip[0])<4: continue
+                if (q[1]-J[1])*(J[1]-tip[1])<=0 or abs(q[1]-J[1])<30: continue
+                b=(q[0]-J[0])/(q[1]-J[1])
+                yy=J[1]+20*(1 if q[1]>J[1] else -1); xe=J[0]+b*(yy-J[1])
+                sp=[s_ for s_ in spans(ref,yy) if s_[0]-2<=xe<=s_[1]+2]
+                t_=(sp[0][1]-sp[0][0])*math.cos(math.atan(b)) if sp else 0
+                pts=[tip]
+                for sj in chain:
+                    for p in segs[sj][1]:
+                        if p is J or any(p is x for x in pts): continue
+                        pts.append(p)
+                out.append(dict(tip=tip,J=J,b=b,pts=pts,t=t_))
+    return out
+def foot_total(d, tgt, thin_max=60.0):
+    """G92: chân nét mảnh (đoạn L trên đường kẻ giữa hai mũi) — TỔNG bề ngang = tgt; hai bên loe giãn ngang cùng tỉ lệ quanh mép nét"""
+    cs=GD.parse(d); ref=GD.fmt(cs); CH=_chains(cs,ref); n=0
+    for c in cs:
+        segs=[(k,ps) for k,ps in c if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]; m=len(segs)
+        for i in range(1,m+1):
+            k,ps=(segs[i] if i<m else ('L',[st[0]]))
+            a=st[i-1]; bpt=ps[-1]
+            if k!='L' or abs(a[1]-bpt[1])>0.6 or abs(a[0]-bpt[0])<40 or not any(abs(a[1]-L)<0.6 for L in FL_LINES): continue
+            att=[ch for ch in CH if (ch['tip'] is a or ch['tip'] is bpt)]
+            if not att or not all(0<ch['t']<thin_max for ch in att): continue
+            W=abs(a[0]-bpt[0]); sp=[]
+            for ch in att:
+                J=ch['J']; xe0=J[0]+ch['b']*(ch['tip'][1]-J[1]); sp.append(abs(ch['tip'][0]-xe0))
+            S=sum(sp)
+            if S<1: continue
+            f=1+(tgt-W)/S
+            for ch in att:
+                J=ch['J']
+                for p in ch['pts']:
+                    xl_=J[0]+ch['b']*(p[1]-J[1]); p[0]=xl_+(p[0]-xl_)*f
+            n+=1
+    return GD.fmt(cs),n
 G92_CH = 'AÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÄÅMNÑVW'
 def apply_g92(O, TW, Xr, Xb):
     n=0
     for key in list(O):
         ch,w=key.rsplit('-',1)
-        if ch not in G92_CH: continue
+        if ch not in G92_CH+'KY': continue
         t=Xr if w=='Regular' else Xb if w=='Bold' else Xr+(Xb-Xr)*TW[w]
-        O[key],m=flare_spread(O[key],t); n+=m
+        O[key],m=foot_total(O[key],t); n+=m
     return n
