@@ -1074,7 +1074,18 @@ def g102_one(ch, d):
         e_=C[-1]; return pw_shift(d,[(e_[0],0.0),(e_[1],DW)])
     if ch=='¢':
         sp=GD._hspans(d,270.0); xL=sp[0][1]; xR=max(p[0] for Q in GD.polys(GD.parse(d)) for p in Q)
-        return c_term(pw_shift(d,[(xL,-h),(xR-1,h)]))            # + nhát cắt đầu nét như c (G93)
+        P0=[p for Q in GD.polys(GD.parse(d)) for p in Q]; xb=sorted({round(p[0],2) for p in P0 if p[1]>560}); w0=xb[-1]-xb[0]
+        d=c_term(pw_shift(d,[(xL,-h),(xR-1,h)]))                    # + nhát cắt đầu nét như c (G93)
+        # gạch dọc ngay giữa chữ (designer 29/11 "00A2 sao gạch dọc lại không ngay giữa"), giữ bề dày gạch
+        cs=GD.parse(d); P1=[p for c in cs for _,ps in c for p in ps]
+        top=[p[0] for p in P1 if p[1]>560]; xl,xr=min(top),max(top); a_,b_=ink(d); cx=(a_+b_)/2
+        seen=set()
+        for p in P1:
+            if id(p) in seen: continue
+            seen.add(id(p))
+            if abs(p[0]-xl)<0.6: p[0]=cx-w0/2
+            elif abs(p[0]-xr)<0.6: p[0]=cx+w0/2
+        return GD.fmt(cs)
     return d
 def apply_g102(O, TW):
     done=[]
