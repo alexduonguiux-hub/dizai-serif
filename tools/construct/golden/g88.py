@@ -513,7 +513,8 @@ def build_weight(O, w, thin_t):
         d=drop_collinear(straighten_outer(merge_cc(O['k-'+w],(0.0,535.0)),(0.0,535.0))[0]); stR=spans(d,150)[0][1]
         d=remap(d,_sp_k(D,535,300,326,refx),keep=lambda p:p[0]<=stR+1)[0]
         return GD.smooth_nodes_a(set_inner(d,Px,(0.0,535.0))[0])
-    for ch,mk,tgt in (('K',mkK,(lambda a,b:(b-a)+DW)(*ink(O['K-'+w]))),('k',mkk,K_RATIO*(xb-xa))):
+    for ch,mk,tgt in (('K',mkK,(lambda a,b:b-a)(*ink(O['H-'+w]))),   # G97 K = bề ngang H (designer 29/11)
+                     ('k',mkk,K_RATIO*(xb-xa))):
         D=30.0
         for _ in range(6):
             a2,b2=ink(mk(D)); D+=tgt-(b2-a2)
@@ -881,3 +882,52 @@ def apply_g96(O):
         if ch=='L' and f'I-{w}' in O:
             O[key],ok=l_top_inner(O[key],O[f'I-{w}']); n+=ok
     return n
+
+# ---------- G98 R dựng trên B (designer 29/11 "build lại thử chữ R từ chữ B để thân hẹp lại", "dựng trên B thì bụng trên phải bằng bụng trên B"):
+# bụng ngoài + lòng R = bụng trên B (đảo chiều về cấu trúc R), thanh dưới bụng theo đáy lòng B (giữ bề dày thanh),
+# chân chéo dời ngang nguyên khối để mép ngoài qua eo B (giữ độ nghiêng, bề dày = K, móc trong) ----------
+def r_on_b(dR, dB):
+    csR=GD.parse(dR); csB=GD.parse(dB)
+    o=max(csR,key=len); cR=[c for c in csR if c is not o][0]
+    oB=max(csB,key=len)
+    # bụng trên B: hai cung từ đỉnh (M) tới eo
+    assert oB[1][0]=='C' and oB[2][0]=='C'
+    top=oB[0][1][0]; c1=oB[1][1]; c2=oB[2][1]; waist=c2[2]
+    # lòng trên B = contour lòng có y lớn
+    cBs=[c for c in csB if c is not oB]; cBu=max(cBs,key=lambda c:min(p[1] for _,ps in c for p in ps if ps))
+    segs=[(k,ps) for k,ps in o if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+    stemR=segs[7][1][0][0]; ybar_old=segs[7][1][0][1]
+    # lòng R cũ: đáy lòng (y nhỏ nhất) → bề dày thanh
+    ycR=min(p[1] for _,ps in cR for p in ps if ps); barT=ycR-ybar_old
+    ycB=min(p[1] for _,ps in cBu for p in ps if ps); ybar=ycB-barT
+    # chân: mép ngoài cũ (seg 11 điểm → seg 12 điểm), dời ngang để qua eo B
+    F=segs[11][1][0]; J=segs[12][1][0]; b=(J[0]-F[0])/(J[1]-F[1])
+    xo=lambda y: F[0]+b*(y-F[1]); D=waist[0]-xo(waist[1])
+    seen=set()
+    for i in range(8,12):                                      # góc thanh, mép trong, móc, chân
+        for p in segs[i][1]:
+            if id(p) not in seen: seen.add(id(p)); p[0]+=D
+    corner=segs[8][1][0]; H=segs[9][1][0]; bi=(H[0]-corner[0])/(H[1]-corner[1])
+    corner[0]=corner[0]+bi*(ybar-corner[1]); corner[1]=ybar
+    segs[7][1][0][1]=ybar
+    J[0],J[1]=waist[0],waist[1]
+    # bụng ngoài = bụng trên B (đảo chiều): eo → … → đỉnh
+    segs[13][1][0][:]=c2[1]; segs[13][1][1][:]=c2[0]; segs[13][1][2][:]=c1[2]
+    segs[14][1][0][:]=c1[1]; segs[14][1][1][:]=c1[0]; segs[14][1][2][:]=top
+    segs[0][1][0][:]=top
+    # lòng = lòng trên B (đảo chiều về cấu trúc lòng R: M đáy-trái, L lên, C, C)
+    sB=[(k,ps) for k,ps in cBu if ps]; stB=[sB[0][1][0]]+[ps[-1] for _,ps in sB[1:]]
+    # B: M(bl) C→(r) C→(tl) L(bl)  |  R: M(bl) L(tl) C→(r) C→(bl)
+    bl=sB[0][1][0]; C1=sB[1][1]; C2=sB[2][1]; tl=C2[2]
+    sR=[(k,ps) for k,ps in cR if ps]
+    sR[0][1][0][:]=bl; sR[1][1][0][:]=tl
+    sR[2][1][0][:]=C2[1]; sR[2][1][1][:]=C2[0]; sR[2][1][2][:]=C1[2]
+    sR[3][1][0][:]=C1[1]; sR[3][1][1][:]=C1[0]; sR[3][1][2][:]=bl
+    return GD.fmt(csR),dict(ybar=round(ybar,2),D=round(D,1),waist=waist)
+
+def apply_g98(O, TW):
+    rr={w:r_on_b(O[f'R-{w}'],O[f'B-{w}'])[0] for w in ('Regular','Bold')}
+    if not GD.horn_compat(rr['Regular'],rr['Bold']): return False
+    for w in ('Regular','Bold'): O[f'R-{w}']=rr[w]
+    for w,t in TW.items(): O[f'R-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+    return True
