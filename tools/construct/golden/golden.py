@@ -3877,26 +3877,32 @@ def vxy_soften(d, H, kJ=0.601, kT=0.264):
 # ---- G83 loe NGOÀI tay mảnh V Bold (designer 29/11 "V không mất nét loe ngoài"): Bold mép ngoài tay phải chạy thẳng tới đỉnh (cung 349 u, không loe)
 #      → dựng lại theo loe ngoài Regular (cao, độ toả ở mũi, tay nắm) × ARM_D[Bold]/ARM_D[Regular]
 def v_outer(dR, dB, k, top=700.0):
-    def outer(d):
-        fl = [f for f in _vx_inner(d, ytips=(0.0, top)) if not f['inner'] and abs(f['T'][1] - top) < 0.6]
-        return max(fl, key=lambda f: f['T'][0]) if fl else None
-    fr = outer(dR); fb = outer(dB)
-    if not fr or not fb: return None
-    # Regular: tham số loe
-    o, J, T = fr['other'], fr['J'], fr['T']
+    """loe ngoài Bold = loe ngoài Regular × k, cho từng phía (trái / phải) khi Bold không lớn dần đúng chiều
+    (thẳng — mất loe — hoặc nhỏ hơn Regular)"""
     xl = lambda o, J, y: o[0] + (J[0] - o[0])*(y - o[1])/(J[1] - o[1])
-    H = T[1] - J[1]; spread = T[0] - xl(o, J, T[1])
-    cr = parse(dR)[fr['ci']]; segs = [(kk, ps) for kk, ps in cr if kk in 'LC']; ps = segs[fr['i']][1]
-    h1 = (ps[0][0] - J[0], ps[0][1] - J[1]); h2 = (ps[1][0] - T[0], ps[1][1] - T[1])
-    cs = parse(dB); c = cs[fb['ci']]; segs = [(kk, ps) for kk, ps in c if kk in 'LC']; st = [c[0][1][0]] + [ps[-1] for _, ps in segs[:-1]]
-    i = fb['i']; ps = segs[i][1]; ob, Jb, Tb = fb['other'], fb['J'], fb['T']
-    if not fb['tip_end']: return None
-    Hb = H*k; yJ = Tb[1] - Hb; Jn = (xl(ob, Jb, yJ), yJ); Tx = xl(ob, Jb, Tb[1]) + spread*k
-    Jp = st[i]; Jp[0], Jp[1] = Jn
-    ps[0][0], ps[0][1] = Jn[0] + h1[0]*k, Jn[1] + h1[1]*k
-    ps[2][0] = Tx
-    ps[1][0], ps[1][1] = Tx + h2[0]*k, Tb[1] + h2[1]*k
-    return fmt(cs)
+    def outs(d): return [f for f in _vx_inner(d, ytips=(0.0, top)) if not f['inner'] and abs(f['T'][1] - top) < 0.6]
+    FR = sorted(outs(dR), key=lambda f: f['T'][0]); FB = sorted(outs(dB), key=lambda f: f['T'][0])
+    if len(FR) != len(FB) or not FR: return None
+    cs = parse(dB); n = 0
+    for fr, fb in zip(FR, FB):
+        if not (fb['H'] < fr['H']*0.98 or fb['H'] > fr['H']*k*1.4): continue
+        o, J, T = fr['other'], fr['J'], fr['T']; H = abs(T[1] - J[1]); spread = T[0] - xl(o, J, T[1])
+        cr = parse(dR)[fr['ci']]; sr = [(kk, ps) for kk, ps in cr if kk in 'LC']; pr = sr[fr['i']][1]
+        if fr['tip_end']: hJ_, hT_ = pr[0], pr[1]
+        else: hJ_, hT_ = pr[1], pr[0]
+        h1 = (hJ_[0] - J[0], hJ_[1] - J[1]); h2 = (hT_[0] - T[0], hT_[1] - T[1])
+        c = cs[fb['ci']]; segs = [(kk, ps) for kk, ps in c if kk in 'LC']; st = [c[0][1][0]] + [ps[-1] for _, ps in segs[:-1]]
+        i = fb['i']; ps = segs[i][1]; ob, Jb, Tb = fb['other'], fb['J'], fb['T']
+        sg = 1 if Tb[1] > Jb[1] else -1
+        yJ = Tb[1] - sg*H*k; Jn = (xl(ob, Jb, yJ), yJ); Tx = xl(ob, Jb, Tb[1]) + spread*k
+        if fb['tip_end']: Jp, hJ, hT, Tp = st[i], ps[0], ps[1], ps[2]
+        else: Jp, hJ, hT, Tp = ps[2], ps[1], ps[0], st[i]
+        Jp[0], Jp[1] = Jn; Tp[0] = Tx
+        ud = (Jb[0] - ob[0], Jb[1] - ob[1]); lu = math.hypot(*ud); lh = math.hypot(*h1)*k   # tay nắm nút nối: đúng hướng chéo Bold (G1)
+        hJ[0], hJ[1] = Jn[0] + ud[0]/lu*lh, Jn[1] + ud[1]/lu*lh
+        hT[0], hT[1] = Tx + h2[0]*k, Tb[1] + h2[1]*k
+        n += 1
+    return fmt(cs) if n else None
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
