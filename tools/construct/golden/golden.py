@@ -2021,7 +2021,8 @@ def main():
         sp_ = {w: _hspans(G[f'®-{w}'], 300.0) for w in ('Regular', 'Bold')}
         if all(len(v) == 4 for v in sp_.values()):
             k_ = (sp_['Bold'][1][1] - sp_['Bold'][1][0])/(sp_['Regular'][1][1] - sp_['Regular'][1][0])
-            rr = {'Regular': reg_fix(G['®-Regular'], G['®-Regular'], 1.0), 'Bold': reg_fix(G['®-Regular'], G['®-Bold'], k_)}
+            rg_ = {w: (hair_thin(G[f'®-{w}'], HAIR_R[0], LINE_T[w]/HAIR_R[0]) if HAIR_R[0] < 0.999 else G[f'®-{w}']) for w in ('Regular', 'Bold')}   # vòng: luật HAIR chung
+            rr = {'Regular': reg_fix(G['®-Regular'], rg_['Regular'], 1.0, HAIR_R[0]), 'Bold': reg_fix(G['®-Regular'], rg_['Bold'], k_, HAIR_R[0])}
             if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
                 for w in ('Regular', 'Bold'): G[f'®-{w}'] = rr[w]
                 for w, t in TW.items(): G[f'®-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
@@ -2029,7 +2030,7 @@ def main():
             else: print('G67 ® không dựng được')
         else: print('G67 ® khung lạ', {w: len(v) for w, v in sp_.items()})
     if HAIR_R[0] < 0.999:                                         # G54 trục HAIR cho nhóm không có luật nét mảnh riêng
-        for c in sorted(HT_SET - set('ÇçØøÐ%‰')):                  # % ‰: G66 dựng với RING_T đã nhân HAIR
+        for c in sorted(HT_SET - set('ÇçØøÐ%‰®')):                  # % ‰: G66 dựng với RING_T đã nhân HAIR
             if f'{c}-Regular' not in G: continue
             for w in ('Regular', 'Bold'): G[f'{c}-{w}'] = hair_thin(G[f'{c}-{w}'], HAIR_R[0], LINE_T[w]/HAIR_R[0])
             for w, t in TW.items(): G[f'{c}-{w}'] = lerp_d(G[f'{c}-Regular'], G[f'{c}-Bold'], t)
@@ -2887,7 +2888,7 @@ def _pct_ab(src, g):
 #      nét mảnh ngang + lòng bụng giữ Regular, loe giữ dáng Regular × k (Bold cũ: loe uốn chữ S, chân xoè quạt, nét mảnh 37 → 62, bậc 4 u)
 def _reg_fmt(c):
     return ''.join(kk + ' '.join('%.2f %.2f' % tuple(p) for p in ps) for kk, ps in c) + 'Z'
-def reg_fix(dR, dW, k):
+def reg_fix(dR, dW, k, hr=1.0):
     P = [s for s in re.split(r'(?=M)', dR) if s.strip()]; ring = [s for s in re.split(r'(?=M)', dW) if s.strip()][:2]
     if len(P) != 4: return None
     R = [(kk, [list(p) for p in ps]) for kk, ps in parse(P[2])[0] if kk != 'Z']; C = [(kk, [list(p) for p in ps]) for kk, ps in parse(P[3])[0] if kk != 'Z']
@@ -2908,6 +2909,11 @@ def reg_fix(dR, dW, k):
             elif i in (11, 12): p[0] = x + d + dl + max(0, x - legR(y))*(k - 1)  # loe phải chân chéo
             elif i == 13 or (i == 14 and j == 0): p[0] = x + d + dl
             else: p[0] = x + d + ramp(x)                                       # bụng ngoài
+    if hr < 0.999:                                                    # trục HAIR: nóc bụng + thanh nối mảnh × hr (giãn lòng theo chiều đứng quanh tâm lòng)
+        cys = [p[1] for _, ps in C for p in ps]; cy0, cy1 = min(cys), max(cys); cm = (cy0 + cy1)/2
+        dt = (R[0][1][0][1] - cy1)*(1 - hr); sc = (cy1 - cm + dt)/(cy1 - cm)
+        for _, ps in C:
+            for p in ps: p[1] = cm + (p[1] - cm)*sc
     for _, ps in C:
         for p in ps: p[0] += d
     xs = [p[0] for _, ps in R for p in ps]; cx = sum(p[0] for p in polys(parse(ring[0]))[0])/len(polys(parse(ring[0]))[0])
