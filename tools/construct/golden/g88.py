@@ -1294,3 +1294,18 @@ def apply_g105(O, TW):
     for w in ('Regular','Bold'): O[f'Œ-{w}']=rr[w]
     for w,t in TW.items(): O[f'Œ-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
     return True
+
+# ---------- G106 V rộng = A ở mọi weight (designer 29/11 "cứ set V = A ở mọi weight") — xoay hai nét quanh đỉnh dưới (giữ bề dày, móc theo) ----------
+def apply_g106(O, TW):
+    rr={}
+    for w in ('Regular','Bold'):
+        a,b=ink(O[f'A-{w}']); d=O[f'V-{w}']
+        for _ in range(4):
+            va,vb=ink(d); h=((b-a)-(vb-va))/2
+            if abs(h)<0.3: break
+            d=remap(d,_sp_v(h,700.0))[0]
+        rr[w]=GD.smooth_nodes_a(d)
+    if not GD.horn_compat(rr['Regular'],rr['Bold']): return False
+    for w in ('Regular','Bold'): O[f'V-{w}']=rr[w]
+    for w,t in TW.items(): O[f'V-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+    return {w:round(ink(rr[w])[1]-ink(rr[w])[0]) for w in rr}
