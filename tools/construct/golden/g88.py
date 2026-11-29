@@ -1209,3 +1209,40 @@ def apply_g103b(O, TW, tR=150.6, tB=172.8):
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
         done.append(ch)
     return ''.join(done)
+
+# ---------- G104 móc đuôi ç Ç ̧ thay bằng dấu hỏi (designer 29/11 "00E7 móc đuôi thay bằng dấu hỏi", "thay cho các glyph có đuôi tương tự"):
+# dấu hỏi (̉ cùng weight) lật dọc — chân nối vào đáy vòng c / C (chồng 14), vòng cong ở dưới ----------
+def hook_under(h, base=None, top=None, cx=None, ov=14.0):
+    H=[p for Q in GD.polys(GD.parse(h)) for p in Q]; y0=min(p[1] for p in H)
+    bot=[p[0] for p in H if abs(p[1]-y0)<0.5]; scx=(min(bot)+max(bot))/2
+    if base is not None:
+        P=[p for Q in GD.polys(GD.parse(base)) for p in Q]; yb=min(p[1] for p in P)
+        cx=min((p for p in P if p[1]<yb+1),key=lambda p:p[1])[0]; ya=yb+ov
+    else: ya=top
+    cs=GD.parse(h); seen=set()
+    for c in cs:
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p)); x,y=p; p[0]=cx+(x-scx); p[1]=ya-(y-y0)
+    hk=GD.fmt(cs)
+    if base is None:
+        out=GD._op(GD._pp(hk),GD.pathops.Path(),GD.pathops.PathOp.UNION)
+    else:
+        out=GD._op(GD._pp(base),GD._pp(hk),GD.pathops.PathOp.UNION)
+    out.convertConicsToQuads(); return GD._pd(out)
+def apply_g104(O, TW):
+    done=[]
+    for ch,b in (('ç','c'),('Ç','C'),('\u0327',None)):
+        if f'{ch}-Regular' not in O: continue
+        if b: rr={w:hook_under(O[f'\u0309-{w}'],base=O[f'{b}-{w}']) for w in ('Regular','Bold')}
+        else:
+            rr={}
+            for w in ('Regular','Bold'):
+                P=[p for Q in GD.polys(GD.parse(O[f'{ch}-{w}'])) for p in Q]; tp=max(p[1] for p in P)
+                st=[p[0] for p in P if abs(p[1]-tp)<0.5]; rr[w]=hook_under(O[f'\u0309-{w}'],top=tp,cx=(min(st)+max(st))/2)
+        if not GD.horn_compat(rr['Regular'],rr['Bold']): print('G104 lệch R/B:',ch); continue
+        for w in ('Regular','Bold'): O[f'{ch}-{w}']=rr[w]
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
+        done.append(ch)
+    return ''.join(done)
