@@ -3241,6 +3241,7 @@ def y_hook(d,thick,dx=0.0,XL=27.3,TIPY=-23.7,CUT=(46.0,18.4),BX=103.2,JOY=-160.8
 # ---- G74 lòng móc trên chữ a (designer 29/11 "độ cong móc trên của a cũng gẫy"): 2 cung lòng móc nối ở đỉnh — độ cong dồn cả vào đỉnh
 #      (bán kính ~80 ở đỉnh, ~500 ở hai đầu) → tối ưu tay nắm + x đỉnh: độ cong liền (G2) và đều, giữ 3 điểm (đầu, đỉnh y, cuối) + hướng 2 đầu
 def fair_arch(P0,d0,N,P3,d3):
+    from scipy.optimize import minimize
     """2 cubic P0→N→P3, tiếp tuyến ngang tại N (đỉnh), hướng d0 tại P0, d3 tại P3 (hướng vào P3); tối ưu tay nắm + x của N: độ cong đều + G2"""
     d0=np.array(d0)/np.hypot(*d0); d3=np.array(d3)/np.hypot(*d3)
     def build(v):
