@@ -4022,6 +4022,35 @@ def w_mid(d, q, top=535.0):
             n+=1; break
     return fmt(cs),n
 
+# ---- G85 w thường: loe ngoài + móc trong = v cùng weight (designer 29/11 "chân loe w thường đang nhỏ hơn v": loe trái 70 / 97 vs 92 / 120,
+#      móc trong tay mảnh 71 vs 112) — chạy sau ghép cấu trúc (ov_final)
+_w_xl=lambda o,J,y: o[0]+(J[0]-o[0])*(y-o[1])/(J[1]-o[1])
+def side_inner_params(d, top):
+    """móc trong trái / phải (theo x mũi) của v: H, lJ, lT, ang"""
+    cs=parse(d); fl=sorted([f for f in _vx_inner(d,ytips=(top,)) if f['inner']],key=lambda f:f['T'][0]); out=[]
+    for f in fl:
+        c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; ps=segs[f['i']][1]
+        J,T=f['J'],f['T']; H=abs(T[1]-J[1]); hJ,hT=(ps[0],ps[1]) if f['tip_end'] else (ps[1],ps[0])
+        e=(T[0]-hT[0],T[1]-hT[1]); out.append(dict(H=H,lJ=math.dist(hJ,J)/H,lT=math.hypot(*e)/H,ang=math.atan2(abs(e[1]),abs(e[0]))))
+    return out
+def set_inner_sides(d, Q, top):
+    """móc trong w: trái ← Q[0] (tay dày v), phải ← Q[-1] (tay mảnh v)"""
+    fl=sorted([f for f in _vx_inner(d,ytips=(top,)) if f['inner'] and abs(f['other'][0]-f['J'][0])>=20],key=lambda f:f['T'][0])
+    cs=parse(d); n=0
+    for k_,f in enumerate(fl):
+        q=Q[0] if k_==0 else Q[-1]
+        o=f['other']; J0=f['J']; T=f['T']; H=q['H']
+        c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        i=f['i']; ps=segs[i][1]
+        if f['tip_end']: Jp=st[i]; hJ,hT=ps[0],ps[1]
+        else: Jp=ps[2]; hJ,hT=ps[1],ps[0]
+        sg=1 if T[1]>J0[1] else -1; ty=T[1]-sg*H; t=(ty-o[1])/(J0[1]-o[1]); Jn=(o[0]+(J0[0]-o[0])*t, ty)
+        dl=(J0[0]-o[0],J0[1]-o[1]); L=math.hypot(*dl); u=(dl[0]/L,dl[1]/L)
+        x_=_w_xl(o,J0,T[1]); sx=1 if T[0]>=x_ else -1; e=(sx*math.cos(q['ang']), sg*math.sin(q['ang']))
+        Jp[0],Jp[1]=Jn; hJ[0],hJ[1]=Jn[0]+u[0]*q['lJ']*H,Jn[1]+u[1]*q['lJ']*H; hT[0],hT[1]=T[0]-e[0]*q['lT']*H,T[1]-e[1]*q['lT']*H
+        n+=1
+    return fmt(cs),n
+
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
     smooth = []                                                   # nút liền tiếp tuyến (< 2°) có một phía là đoạn thẳng: nắn lại tay nắm sau khi dời
