@@ -1840,7 +1840,7 @@ def main():
         for w, t in TW.items(): G[f'T-{w}'] = lerp_d(G['T-Regular'], G['T-Bold'], t)
     for c in STEMBOWL:                                            # G20 phần nối bụng–thân D P B R mỏng (sau G18 eo B)
         if f'{c}-Regular' not in G: continue
-        for w in ('Regular', 'Bold'): G[f'{c}-{w}'] = joint_thin(G[f'{c}-{w}'], JOINT_K*LINE_T.get('Regular', RING_T['Regular']))
+        for w in ('Regular', 'Bold'): G[f'{c}-{w}'] = joint_thin(G[f'{c}-{w}'], JOINT_K*LINE_T[w])   # G87: nối bụng–thân theo nét mảnh từng weight (Bold +30 %)
         for w, t in TW.items(): G[f'{c}-{w}'] = lerp_d(G[f'{c}-Regular'], G[f'{c}-Bold'], t)
     if 'l-Regular' in G and 't-Regular' in G:                     # G14 chân l = chân t
         for w in ('Regular', 'Bold'): G[f'l-{w}'] = l_from_t(G[f'l-{w}'], G[f't-{w}'])
