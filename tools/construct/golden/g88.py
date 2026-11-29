@@ -838,3 +838,19 @@ def apply_g92(O, TW, Xr, Xb):
         t=Xr if w=='Regular' else Xb if w=='Bold' else Xr+(Xb-Xr)*TW[w]
         O[key],m=foot_total(O[key],t); n+=m
     return n
+
+# ---------- G95 số 7: thanh trên + móc về đúng đỉnh 700 như T (designer 29/11 "móc trên của thanh ngang số 7 chưa bằng của T") ----------
+def seven_top(d, top=700.0):
+    cs=GD.parse(d); P=[p for c in cs for _,ps in c for p in ps]; t0=max(p[1] for p in P); dy=top-t0
+    if abs(dy)<0.05: return d,0.0
+    seen=set()
+    for p in P:
+        if id(p) in seen: continue
+        seen.add(id(p))
+        if p[1]>520: p[1]+=dy                                     # thanh + móc + góc trên nét chéo
+    return GD.fmt(cs),dy
+def apply_g95(O):
+    out={}
+    for key in list(O):
+        if key.rsplit('-',1)[0]=='7': O[key],out[key.rsplit('-',1)[1]]=seven_top(O[key])
+    return {k:round(v,2) for k,v in out.items()}

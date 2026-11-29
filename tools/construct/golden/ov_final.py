@@ -44,5 +44,6 @@ print('G90 chân loe nét mảnh hoa:', g88.apply_g90(O, GD.TW, 154.0*GD.FL_UP, 
 print('G92 tổng bề ngang chân nét mảnh hoa:', g88.apply_g92(O, GD.TW, 150.6, 172.8), 'chân')
 # G91 R chân chéo: loe ngoài thẳng, móc trong = móc nét dày X
 print('G91 R chân chéo móc trong theo X:', g88.apply_g91(O, GD.TW), 'weight')
+print('G95 số 7 thanh trên về 700:', g88.apply_g95(O))
 json.dump(O, open(p, 'w'))
 print('G78 guide overshoot sau ghép:', n, 'glyph·weight')
