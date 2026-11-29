@@ -2186,12 +2186,13 @@ def main():
     print('G82 móc trong V X Y:', ''.join(n82))
     if 'V-Regular' in G:                                          # G83 loe ngoài tay mảnh V Bold theo Regular
         kV = ARM_D['Bold']/ARM_D['Regular']
-        for ch in 'V':
-            b_ = v_outer(G[f'{ch}-Regular'], G[f'{ch}-Bold'], kV)
+        for ch in 'Vvwyýỳỷỹỵÿ':                                  # (designer 29/11 "v thường bold cũng mất nét": v w y thường cùng lỗi)
+            if f'{ch}-Regular' not in G: continue
+            b_ = v_outer(G[f'{ch}-Regular'], G[f'{ch}-Bold'], kV, 700.0 if ch == 'V' else 535.0)
             if b_ and horn_compat(G[f'{ch}-Regular'], b_):
                 G[f'{ch}-Bold'] = b_
                 for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(G[f'{ch}-Regular'], b_, t)
-                print('G83 loe ngoài V Bold, k', round(kV, 3))
+                print('G83 loe ngoài Bold', ch, round(kV, 3))
     nOVn = 0                                                      # G77 nút cực trị về guide số chẵn
     for ch in sorted({k.rsplit('-', 1)[0] for k in G if k.endswith('-Regular')}):
         if f'{ch}-Bold' not in G: continue
@@ -3875,9 +3876,9 @@ def vxy_soften(d, H, kJ=0.601, kT=0.264):
 
 # ---- G83 loe NGOÀI tay mảnh V Bold (designer 29/11 "V không mất nét loe ngoài"): Bold mép ngoài tay phải chạy thẳng tới đỉnh (cung 349 u, không loe)
 #      → dựng lại theo loe ngoài Regular (cao, độ toả ở mũi, tay nắm) × ARM_D[Bold]/ARM_D[Regular]
-def v_outer(dR, dB, k):
+def v_outer(dR, dB, k, top=700.0):
     def outer(d):
-        fl = [f for f in _vx_inner(d) if not f['inner'] and abs(f['T'][1] - 700) < 0.6]
+        fl = [f for f in _vx_inner(d, ytips=(0.0, top)) if not f['inner'] and abs(f['T'][1] - top) < 0.6]
         return max(fl, key=lambda f: f['T'][0]) if fl else None
     fr = outer(dR); fb = outer(dB)
     if not fr or not fb: return None
