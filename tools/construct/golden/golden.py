@@ -2175,6 +2175,15 @@ def main():
             for w, t in TW.items(): G[f'T-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
             print('G81 loe T = E')
         else: print('G81 T không dựng được')
+    n82 = []                                                      # G82 móc trong loe tay chéo V X Y (+ chữ có dấu)
+    for ch in 'VXYÝỲỶỸỴŸ':
+        if f'{ch}-Regular' not in G: continue
+        rr = {w: vxy_soften(G[f'{ch}-{w}'], H) for w, H in (('Regular', 154.0), ('Bold', 168.0))}
+        if all(v[1] for v in rr.values()) and horn_compat(rr['Regular'][0], rr['Bold'][0]):
+            for w in ('Regular', 'Bold'): G[f'{ch}-{w}'] = rr[w][0]
+            for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'][0], rr['Bold'][0], t)
+            n82.append(ch)
+    print('G82 móc trong V X Y:', ''.join(n82))
     nOVn = 0                                                      # G77 nút cực trị về guide số chẵn
     for ch in sorted({k.rsplit('-', 1)[0] for k in G if k.endswith('-Regular')}):
         if f'{ch}-Bold' not in G: continue
@@ -3808,6 +3817,53 @@ def t_flare_e(dT, dE, flat=15.0):
             for p in ps:
                 if id(p) not in seen: seen.add(id(p)); p[0] += dx
     return fmt(cs)
+
+# ---- G82 móc trong loe tay chéo V X Y (designer 29/11 "giảm móc trong của loe nét dày và mỏng thanh xéo X Y V cho lài bớt giống chân loe A"):
+#      cung móc trong cao = móc trong chân A (154 Regular / 168 Bold), tay nắm theo tỉ lệ A (0.601 H dọc chéo, 0.264 H ở mũi),
+#      hướng vào mũi nghiêng 27° (như A), toả ra phía mũi; mũi giữ nguyên
+def _vx_inner(d, ytips=(0.0,700.0)):
+    """các cung móc trong: C nối đường chéo dài (L) với mũi ở y = 0 / 700, mũi gần tâm chữ hơn mũi kia của cùng đầu nét"""
+    cs=parse(d); P=[p for Q in polys(cs) for p in Q]; cx=(min(p[0] for p in P)+max(p[0] for p in P))/2
+    out=[]
+    for ci,c in enumerate(cs):
+        segs=[(k,ps) for k,ps in c if k in 'LC']; n=len(segs); st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        for i,(k,ps) in enumerate(segs):
+            if k!='C': continue
+            a,b=st[i],ps[2]
+            for tip_end in (True,False):
+                if tip_end: T,J=b,a; dg=segs[i-1]; other=st[i-1]; tn=segs[(i+1)%n]; P2=tn[1][-1]
+                else: T,J=a,b; dg=segs[(i+1)%n]; other=dg[1][-1]; tn=segs[i-1]; P2=st[i-1]
+                if not any(abs(T[1]-yt)<0.6 for yt in ytips): continue
+                if dg[0]!='L' or math.dist(other,J)<100 or abs(other[1]-J[1])<60: continue
+                if tn[0]!='L' or abs(P2[1]-T[1])>0.6: continue
+                inner = abs(T[0]-cx) < abs(P2[0]-cx)
+                out.append(dict(ci=ci,i=i,tip_end=tip_end,T=tuple(T),J=tuple(J),other=tuple(other),inner=inner,H=abs(T[1]-J[1])))
+    return out
+VX_ANG=27.0
+def vxy_soften(d, H, kJ=0.601, kT=0.264):
+    cs=parse(d); fl=_vx_inner(fmt(cs)); n=0
+    cs=parse(d)
+    for f in _vx_inner(d):
+        if not f['inner']: continue
+        o=f['other']; J0=f['J']; T=f['T']
+        if abs(o[0]-J0[0])<20: continue                       # thân đứng (Y) — bỏ
+        c=cs[f['ci']]; segs=[(k,ps) for k,ps in c if k in 'LC']; st=[c[0][1][0]]+[ps[-1] for _,ps in segs[:-1]]
+        i=f['i']; ps=segs[i][1]
+        if f['tip_end']: Jp=st[i]; hJ,hT=ps[0],ps[1]
+        else: Jp=ps[2]; hJ,hT=ps[1],ps[0]
+        # hướng tới mũi (giữ)
+        sgn=1 if T[1]>J0[1] else -1                            # mũi trên (700) hay dưới (0)
+        ty=T[1]-sgn*H
+        t=(ty-o[1])/(J0[1]-o[1]); Jn=(o[0]+(J0[0]-o[0])*t, ty)
+        xl=o[0]+(J0[0]-o[0])*(T[1]-o[1])/(J0[1]-o[1])          # đường chéo kéo dài tới mép ngang
+        sx=1 if T[0]>=xl else -1                               # loe toả ra phía mũi (như A)
+        e=(sx*math.cos(math.radians(VX_ANG)), sgn*math.sin(math.radians(VX_ANG)))
+        u=(T[0]-Jn[0],T[1]-Jn[1]); dl=(J0[0]-o[0],J0[1]-o[1]); L=math.hypot(*dl); u=(dl[0]/L,dl[1]/L)   # hướng dọc chéo về phía mũi
+        Jp[0],Jp[1]=Jn
+        hJ[0],hJ[1]=Jn[0]+u[0]*kJ*H,Jn[1]+u[1]*kJ*H
+        hT[0],hT[1]=T[0]-e[0]*kT*H,T[1]-e[1]*kT*H
+        n+=1
+    return fmt(cs),n
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
