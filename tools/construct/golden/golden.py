@@ -2029,6 +2029,17 @@ def main():
                 print('G67 ®: k', round(k_, 3))
             else: print('G67 ® không dựng được')
         else: print('G67 ® khung lạ', {w: len(v) for w, v in sp_.items()})
+    if '©-Regular' in G:                                          # G68 ©: c từ c Regular, nét dày × k, nét mảnh giữ
+        pr_ = {w: _copy_parts(G[f'©-{w}']) for w in ('Regular', 'Bold')}
+        if all(pr_.values()):
+            k_ = (pr_['Bold'][4] - pr_['Bold'][3])/(pr_['Regular'][4] - pr_['Regular'][3])
+            rr = {'Regular': copy_fix(G['©-Regular'], G['©-Regular'], 1.0), 'Bold': copy_fix(G['©-Regular'], G['©-Bold'], k_)}
+            if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
+                for w in ('Regular', 'Bold'): G[f'©-{w}'] = rr[w]
+                for w, t in TW.items(): G[f'©-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
+                print('G68 ©: k', round(k_, 3))
+            else: print('G68 © không dựng được')
+        else: print('G68 © khung lạ')
     if HAIR_R[0] < 0.999:                                         # G54 trục HAIR cho nhóm không có luật nét mảnh riêng
         for c in sorted(HT_SET - set('ÇçØøÐ%‰®')):                  # % ‰: G66 dựng với RING_T đã nhân HAIR
             if f'{c}-Regular' not in G: continue
@@ -2922,6 +2933,29 @@ def reg_fix(dR, dW, k, hr=1.0):
         for _, ps in c:
             for p in ps: p[0] += sh
     return ' '.join(ring + [_reg_fmt(R), _reg_fmt(C)])
+
+# ---- G68 © (designer 29/11 duyệt): c trong © mọi weight dựng từ c Regular — nét dày trái × k, nét mảnh nóc / đáy + lòng + nhát cắt đầu nét giữ Regular
+#      (Bold cũ: nét mảnh 38 → 62, mép trong đầu nét kéo xiên thành nêm có mũi, lòng bóp)
+def _copy_parts(d):
+    P = [s for s in re.split(r'(?=M)', d) if s.strip()]
+    if len(P) != 3: return None
+    c = [(kk, [list(p) for p in ps]) for kk, ps in parse(P[2])[0] if kk != 'Z']
+    Ls = [i for i, (kk, _) in enumerate(c) if kk == 'L']
+    if len(Ls) != 2: return None
+    xo = min(p[0] for _, ps in c for p in ps); xi = min(ps[-1][0] for i, (_, ps) in enumerate(c) if Ls[0] < i < Ls[1])
+    return P, c, Ls, xo, xi
+def copy_fix(dR, dW, k):
+    r = _copy_parts(dR)
+    if not r: return None
+    P, c, Ls, xo, xi = r; ring = [s for s in re.split(r'(?=M)', dW) if s.strip()][:2]
+    cx = c[0][1][0][0]; d = (xi - xo)*(k - 1)
+    for i, (kk, ps) in enumerate(c):
+        if Ls[0] < i < Ls[1]: continue                                  # lòng giữ
+        for p in ps:
+            if p[0] < cx: p[0] -= d*min(1, (cx - p[0])/(cx - xo))      # mép ngoài trái: dời ra, giảm dần về đỉnh / đáy
+    for _, ps in c:
+        for p in ps: p[0] += d/2                                        # căn giữa vòng
+    return ' '.join(ring + [_reg_fmt(c)])
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
