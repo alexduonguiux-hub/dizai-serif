@@ -2017,6 +2017,17 @@ def main():
                 for w, t in TW.items(): G[f'{ch}-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
             else: print('G66', ch, 'R/B không tương thích')
         print('G66 % ‰:', {k: (tuple(round(x, 1) for x in v) if isinstance(v, tuple) else (round(v, 1) if v is not None else v)) for k, v in inf.items()}, 'k0', round(rk, 3))
+    if '®-Regular' in G:                                          # G67 ®: R từ R Regular, thân × k, nét mảnh giữ
+        sp_ = {w: _hspans(G[f'®-{w}'], 300.0) for w in ('Regular', 'Bold')}
+        if all(len(v) == 4 for v in sp_.values()):
+            k_ = (sp_['Bold'][1][1] - sp_['Bold'][1][0])/(sp_['Regular'][1][1] - sp_['Regular'][1][0])
+            rr = {'Regular': reg_fix(G['®-Regular'], G['®-Regular'], 1.0), 'Bold': reg_fix(G['®-Regular'], G['®-Bold'], k_)}
+            if all(rr.values()) and horn_compat(rr['Regular'], rr['Bold']):
+                for w in ('Regular', 'Bold'): G[f'®-{w}'] = rr[w]
+                for w, t in TW.items(): G[f'®-{w}'] = lerp_d(rr['Regular'], rr['Bold'], t)
+                print('G67 ®: k', round(k_, 3))
+            else: print('G67 ® không dựng được')
+        else: print('G67 ® khung lạ', {w: len(v) for w, v in sp_.items()})
     if HAIR_R[0] < 0.999:                                         # G54 trục HAIR cho nhóm không có luật nét mảnh riêng
         for c in sorted(HT_SET - set('ÇçØøÐ%‰')):                  # % ‰: G66 dựng với RING_T đã nhân HAIR
             if f'{c}-Regular' not in G: continue
@@ -2871,6 +2882,40 @@ def _pct_ab(src, g):
         if min(xs) > g['x_up'] and max(xs) < g['x_up'] + 2*g['rx'] and min(ys) > g['cy_up'] - g['ry'] and max(ys) < g['cy_up'] + g['ry']:
             r = [math.hypot(p[0] - cx, p[1] - cy) for p in P]; best = (max(r), min(r))
     return best
+
+# ---- G67 ® (designer 29/11 duyệt): R trong ® mọi weight dựng từ R Regular — thân / bụng / chân × k (k = thân weight / thân Regular),
+#      nét mảnh ngang + lòng bụng giữ Regular, loe giữ dáng Regular × k (Bold cũ: loe uốn chữ S, chân xoè quạt, nét mảnh 37 → 62, bậc 4 u)
+def _reg_fmt(c):
+    return ''.join(kk + ' '.join('%.2f %.2f' % tuple(p) for p in ps) for kk, ps in c) + 'Z'
+def reg_fix(dR, dW, k):
+    P = [s for s in re.split(r'(?=M)', dR) if s.strip()]; ring = [s for s in re.split(r'(?=M)', dW) if s.strip()][:2]
+    if len(P) != 4: return None
+    R = [(kk, [list(p) for p in ps]) for kk, ps in parse(P[2])[0] if kk != 'Z']; C = [(kk, [list(p) for p in ps]) for kk, ps in parse(P[3])[0] if kk != 'Z']
+    if [kk for kk, _ in R] != list('MLCLCLCLLLCLCLCC'): return None
+    xL = R[3][1][0][0]; xS = R[7][1][0][0]; d = (xS - xL)*(k - 1)
+    xat = lambda a, b, y: a[0] + (y - a[1])*(b[0] - a[0])/(b[1] - a[1])
+    ym = (R[9][1][0][1] + R[8][1][0][1])/2
+    dl = (xat(R[12][1][2], R[13][1][0], ym) - xat(R[8][1][0], R[9][1][0], ym))*(k - 1)
+    cmax = max(p[0] for _, ps in C for p in ps); omax = R[14][1][2][0]; db = (omax - cmax)*(k - 1); x0b = R[0][1][0][0]
+    ramp = lambda x: db*min(1, max(0, (x - x0b)/(omax - x0b)))
+    legR = lambda y: xat(R[12][1][2], R[13][1][0], y)
+    for i, (kk, ps) in enumerate(R):
+        for j, p in enumerate(ps):
+            x, y = p
+            if i in (1, 2, 3, 4): p[0] = xL - (xL - x)*k                      # loe trái thân
+            elif i in (5, 6): p[0] = xS + (x - xS)*k + d                      # loe phải chân thân
+            elif i in (7, 8, 9, 10): p[0] = x + d                              # mép phải thân, mép trái chéo
+            elif i in (11, 12): p[0] = x + d + dl + max(0, x - legR(y))*(k - 1)  # loe phải chân chéo
+            elif i == 13 or (i == 14 and j == 0): p[0] = x + d + dl
+            else: p[0] = x + d + ramp(x)                                       # bụng ngoài
+    for _, ps in C:
+        for p in ps: p[0] += d
+    xs = [p[0] for _, ps in R for p in ps]; cx = sum(p[0] for p in polys(parse(ring[0]))[0])/len(polys(parse(ring[0]))[0])
+    sh = cx - (min(xs) + max(xs))/2
+    for c in (R, C):
+        for _, ps in c:
+            for p in ps: p[0] += sh
+    return ' '.join(ring + [_reg_fmt(R), _reg_fmt(C)])
 
 def hair_thin(d, r, t0=34.0):
     cs = parse(d); P = polys(cs); mv = {}
