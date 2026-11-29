@@ -663,3 +663,12 @@ def apply_g90(O, TW, Hr, Hb):
         O[key],m = stem_flare_up(O[key], lambda H,t: (tH/H if t<60 and 90<H<tH-0.5 else None))
         n+=m
     return n
+
+# ---------- G91 R: bỏ chân loe nét xéo (designer 29/11 "Bỏ chân loe nét xéo R luôn") — loe ngoài + móc trong chân chéo → nhát cắt thẳng ----------
+G91_CH = 'R'
+def apply_g91(O):
+    n=0
+    for key in list(O):
+        if key.rsplit('-',1)[0] in G91_CH:
+            d=straighten_outer(O[key],(0.0,))[0]; O[key]=drop_collinear(no_hook(d,(0.0,),lambda f:f['T'][1]<1)[0]); n+=1
+    return n
