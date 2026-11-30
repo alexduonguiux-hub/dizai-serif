@@ -1309,3 +1309,74 @@ def apply_g106(O, TW):
     for w in ('Regular','Bold'): O[f'V-{w}']=rr[w]
     for w,t in TW.items(): O[f'V-{w}']=GD.lerp_d(rr['Regular'],rr['Bold'],t)
     return {w:round(ink(rr[w])[1]-ink(rr[w])[0]) for w in rr}
+
+# ---------- G107 s š Bold: cung uốn ngược trong 1 đoạn (gợn — designer 29/11 "s thường glyph bị gợn") → tay nắm theo giao tiếp tuyến;
+# đoạn kết thúc ở góc nhát cắt lấy hướng cuối theo Regular. Regular giữ, Medium / SemiBold nội suy ----------
+def infl(d, minlen=25.0, mag=0.15):
+    """cung C có điểm uốn rõ: độ cong đổi dấu, và phần ngược chiều đáng kể"""
+    out=[]
+    for ci,c in enumerate(GD.parse(d)):
+        segs=[(k,ps) for k,ps in c if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]
+        for i in range(1,len(segs)):
+            k,ps=segs[i]
+            if k!='C': continue
+            p0=st[i-1]; p1,p2,p3=ps
+            L=((p3[0]-p0[0])**2+(p3[1]-p0[1])**2)**.5
+            if L<minlen: continue
+            sg=[]
+            for j in range(1,60):
+                t=j/60
+                dx=3*(1-t)**2*(p1[0]-p0[0])+6*(1-t)*t*(p2[0]-p1[0])+3*t*t*(p3[0]-p2[0])
+                dy=3*(1-t)**2*(p1[1]-p0[1])+6*(1-t)*t*(p2[1]-p1[1])+3*t*t*(p3[1]-p2[1])
+                ddx=6*(1-t)*(p2[0]-2*p1[0]+p0[0])+6*t*(p3[0]-2*p2[0]+p1[0])
+                ddy=6*(1-t)*(p2[1]-2*p1[1]+p0[1])+6*t*(p3[1]-2*p2[1]+p1[1])
+                sp=(dx*dx+dy*dy)**1.5 or 1; sg.append((dx*ddy-dy*ddx)/sp)
+            pos=sum(v for v in sg if v>0); neg=-sum(v for v in sg if v<0)
+            if pos>0 and neg>0 and min(pos,neg)/max(pos,neg)>mag: out.append((ci,i,[round(v) for v in p0],[round(v) for v in p3],round(min(pos,neg)/max(pos,neg),2)))
+    return out
+
+def unfold(d, ci_only=0, mag=0.15, ref=None):
+    """cung C có điểm uốn → tay nắm theo giao hai tiếp tuyến đầu / cuối (2/3), tiếp tuyến lấy từ đoạn kề (giữ liền mạch)"""
+    bad=[(ci,i) for ci,i,*_ in infl(d,mag=mag) if ci==ci_only]
+    cs=GD.parse(d); c=cs[ci_only]; segs=[(k,ps) for k,ps in c if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]; m=len(segs)
+    for _,i in bad:
+        p0=st[i-1]; h1,h2,p3=segs[i][1]
+        t0=(h1[0]-p0[0],h1[1]-p0[1])                                  # hướng ra ở đầu (giữ)
+        nk,nps=segs[i+1] if i+1<m else segs[1]
+        q=nps[0]; t1=(q[0]-p3[0],q[1]-p3[1])                          # hướng tiếp ở cuối = hướng vào đoạn kế
+        corner = nk=='L'
+        if corner and ref is not None:                               # kết thúc ở góc (nhát cắt): hướng cuối = đoạn cùng vị trí ở bản ref (Regular)
+            cr=GD.parse(ref)[ci_only]; sr=[(k_,p_) for k_,p_ in cr if p_]
+            rh2,rp3=sr[i][1][1],sr[i][1][2]; t1=(rp3[0]-rh2[0],rp3[1]-rh2[1])
+            L1=math.hypot(*t1); t1=(t1[0]/L1,t1[1]/L1)
+            b=math.dist(h2,p3); h2[0],h2[1]=p3[0]-t1[0]*b,p3[1]-t1[1]*b
+            continue
+        if corner: t1=(nps[0][0]-p3[0],nps[0][1]-p3[1])
+        L0=math.hypot(*t0); L1=math.hypot(*t1); t0=(t0[0]/L0,t0[1]/L0); t1=(t1[0]/L1,t1[1]/L1)
+        # giao: p0 + a t0 = p3 - b t1
+        det=t0[0]*(-t1[1])-t0[1]*(-t1[0])
+        ch=math.dist(p0,p3)
+        if abs(det)>1e-6:
+            rx,ry=p3[0]-p0[0],p3[1]-p0[1]
+            a=(rx*(-t1[1])-ry*(-t1[0]))/det; b=(t0[0]*ry-t0[1]*rx)/det
+        else: a=b=-1
+        if not (0<a<1.5*ch and 0<b<1.5*ch): a=b=0.38*ch
+        else: a,b=a*2/3,b*2/3
+        h1[0],h1[1]=p0[0]+t0[0]*a,p0[1]+t0[1]*a
+        h2[0],h2[1]=p3[0]-t1[0]*b,p3[1]-t1[1]*b
+    return GD.fmt(cs),len(bad)
+
+def apply_g107(O, TW):
+    done=[]
+    for ch in 'sš':
+        if f'{ch}-Bold' not in O: continue
+        cs=GD.parse(O[f'{ch}-Bold']); P=GD.polys(cs)
+        ci=max(range(len(P)),key=lambda i:(max(p[0] for p in P[i])-min(p[0] for p in P[i]))*(max(p[1] for p in P[i])-min(p[1] for p in P[i])))
+        d,n=unfold(O[f'{ch}-Bold'],ci_only=ci,mag=0.01,ref=O[f'{ch}-Regular'])
+        if not n: continue
+        d=GD.smooth_nodes_a(d)
+        if not GD.horn_compat(O[f'{ch}-Regular'],d): continue
+        O[f'{ch}-Bold']=d
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(O[f'{ch}-Regular'],d,t)
+        done.append(f'{ch}:{n}')
+    return done
