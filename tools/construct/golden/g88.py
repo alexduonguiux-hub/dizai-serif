@@ -1380,3 +1380,92 @@ def apply_g107(O, TW):
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(O[f'{ch}-Regular'],d,t)
         done.append(f'{ch}:{n}')
     return done
+
+# ---------- G109 rút gọn điểm neo 2 S Š s š (designer 29/11 "nên simplify lại nét để giảm gợn", "s cũng bị", "số 2 cũng bị"):
+# gộp cặp C–C tại nút trơn (không phải cực trị) khi cả R và B gộp được trong 3 u, tay nắm trong khung đường cũ; số 2: đoạn cong gần thẳng → L ----------
+def bzp(p0,p1,p2,p3,t):
+    t=np.asarray(t)[:,None]; P=[np.array(p) for p in (p0,p1,p2,p3)]
+    return (1-t)**3*P[0]+3*(1-t)**2*t*P[1]+3*(1-t)*t*t*P[2]+t**3*P[3]
+def fit2(A,B):
+    """A=(p0,h1,h2,p1), B=(p1,h3,h4,p2) → một cubic (p0,q1,q2,p2), tiếp tuyến đầu / cuối giữ; trả (cubic, sai số lớn nhất)"""
+    pts=np.vstack([bzp(*A,np.linspace(0,1,40)),bzp(*B,np.linspace(0,1,40))[1:]])
+    p0=np.array(A[0]); p2=np.array(B[3])
+    t0=np.array(A[1])-p0; t1=np.array(B[2])-p2
+    if np.linalg.norm(t0)<1e-6 or np.linalg.norm(t1)<1e-6: return None,1e9
+    t0/=np.linalg.norm(t0); t1/=np.linalg.norm(t1)
+    d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(pts,axis=0),axis=1))]; u=d/d[-1]
+    for _ in range(4):
+        b0=(1-u)**3; b1=3*(1-u)**2*u; b2=3*(1-u)*u*u; b3=u**3
+        base=np.outer(b0+b1,p0)+np.outer(b2+b3,p2)
+        M=np.c_[np.r_[b1*t0[0],b1*t0[1]],np.r_[b2*t1[0],b2*t1[1]]]
+        r=np.r_[pts[:,0]-base[:,0],pts[:,1]-base[:,1]]
+        (a,b),*_=np.linalg.lstsq(M,r,rcond=None)
+        if a<=0 or b<=0: return None,1e9
+        q1=p0+t0*a; q2=p2+t1*b
+        # chiếu lại tham số
+        tt=np.linspace(0,1,400); C=bzp(p0,q1,q2,p2,tt)
+        idx=[int(np.argmin(np.linalg.norm(C-p,axis=1))) for p in pts]; u=tt[idx]
+    C=bzp(p0,q1,q2,p2,np.linspace(0,1,400))
+    err=max(np.min(np.linalg.norm(C-p,axis=1)) for p in pts)
+    return (list(q1),list(q2)),err
+def simplify_pair(dR,dB,tol=1.5,smooth_deg=3.0):
+    """gộp cặp C–C tại nút trơn khi cả R và B gộp được trong tol"""
+    out={'R':GD.parse(dR),'B':GD.parse(dB)}; n=0
+    for ci in range(len(out['R'])):
+        while True:
+            cR=out['R'][ci]; cB=out['B'][ci]
+            sR=[(j,k,ps) for j,(k,ps) in enumerate(cR) if ps]; sB=[(j,k,ps) for j,(k,ps) in enumerate(cB) if ps]
+            stR=[sR[0][2][0]]+[ps[-1] for _,_,ps in sR[1:]]; stB=[sB[0][2][0]]+[ps[-1] for _,_,ps in sB[1:]]
+            best=None
+            for i in range(1,len(sR)-1):
+                if sR[i][1]!='C' or sR[i+1][1]!='C': continue
+                ok=True; res={}
+                for key,s_,st_ in (('R',sR,stR),('B',sB,stB)):
+                    A=(st_[i-1],s_[i][2][0],s_[i][2][1],s_[i][2][2]); B=(s_[i][2][2],s_[i+1][2][0],s_[i+1][2][1],s_[i+1][2][2])
+                    a1=math.atan2(A[3][1]-A[2][1],A[3][0]-A[2][0]); a2=math.atan2(B[1][1]-B[0][1],B[1][0]-B[0][0])
+                    if abs((math.degrees(a2-a1)+180)%360-180)>smooth_deg: ok=False; break
+                    ang=math.degrees(a2)%90
+                    if min(ang,90-ang)<2.0: ok=False; break                      # nút cực trị (tiếp tuyến ngang / đứng) — giữ (G77)
+                    q,err=fit2(A,B)
+                    if q is None or err>tol: ok=False; break
+                    pts_=[A[0],A[3],B[3]]+[tuple(v) for v in bzp(*A,np.linspace(0,1,20))]+[tuple(v) for v in bzp(*B,np.linspace(0,1,20))]
+                    xs_=[p[0] for p in pts_]; ys_=[p[1] for p in pts_]
+                    if any(not (min(xs_)-15<=h[0]<=max(xs_)+15 and min(ys_)-15<=h[1]<=max(ys_)+15) for h in q): ok=False; break   # tay nắm trong khung đường cũ
+                    res[key]=(q,err)
+                if ok and (best is None or max(res['R'][1],res['B'][1])<best[1]): best=(i,max(res['R'][1],res['B'][1]),res)
+            if not best: break
+            i,_,res=best
+            for key,s_ in (('R',sR),('B',sB)):
+                c=out[key][ci]; j1=s_[i][0]; j2=s_[i+1][0]; q=res[key][0]
+                c[j1]=('C',[list(q[0]),list(q[1]),s_[i+1][2][2]]); del c[j2]
+            n+=1
+    return GD.fmt(out['R']),GD.fmt(out['B']),n
+
+def straighten_flat(d, tol=2.0):
+    """đoạn C gần như thẳng (cả hai tay nắm cách dây cung < tol) → L"""
+    cs=GD.parse(d); n=0
+    for c in cs:
+        prev=None
+        for j,(k,ps) in enumerate(c):
+            if k=='C' and prev is not None:
+                p0=prev; p3=ps[2]; L=math.dist(p0,p3)
+                if L>5:
+                    ux,uy=(p3[0]-p0[0])/L,(p3[1]-p0[1])/L
+                    dev=max(abs((h[0]-p0[0])*uy-(h[1]-p0[1])*ux) for h in ps[:2])
+                    if dev<tol: c[j]=('L',[ps[2]]); n+=1
+            if ps: prev=ps[-1]
+    return GD.fmt(cs),n
+
+def apply_g109(O, TW):
+    done=[]
+    for ch in '2SŠsš':
+        if f'{ch}-Regular' not in O: continue
+        R,B=O[f'{ch}-Regular'],O[f'{ch}-Bold']
+        if ch=='2': R=drop_collinear(straighten_flat(R)[0]); B=drop_collinear(straighten_flat(B)[0])
+        R2,B2,n=simplify_pair(R,B,tol=3.0,smooth_deg=4)
+        R2=GD.smooth_nodes_a(R2); B2=GD.smooth_nodes_a(B2)
+        if not GD.horn_compat(R2,B2): continue
+        O[f'{ch}-Regular']=R2; O[f'{ch}-Bold']=B2
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(R2,B2,t)
+        done.append(f'{ch}:{n}')
+    return done

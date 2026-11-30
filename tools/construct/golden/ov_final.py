@@ -57,6 +57,13 @@ print('G91 R chân chéo móc trong theo X:', g88.apply_g91(O, GD.TW), 'weight')
 print('G96 L móc trong đỉnh thân = I:', g88.apply_g96(O), 'weight')
 # G98 R dựng trên B — gỡ (designer 29/11 "đưa chữ R về lại size cũ")
 print('G107 s š bỏ gợn Bold:', g88.apply_g107(O, GD.TW))
+print('G109 rút gọn điểm neo 2 S s:', g88.apply_g109(O, GD.TW))
 print('G95 số 7 thanh trên về 700:', g88.apply_g95(O))
+# G108 làm thẳng hàng tay nắm tại nút trơn ở mọi weight (designer 29/11 "đỉnh chỗ vòm cong của S" — gãy 0.5–1.5° do nội suy R / B)
+n108 = 0
+for k, d in list(O.items()):
+    d2 = GD.smooth_nodes_a(d)
+    if d2 != d: O[k] = d2; n108 += 1
+print('G108 làm trơn nút sau nội suy:', n108, 'glyph·weight')
 json.dump(O, open(p, 'w'))
 print('G78 guide overshoot sau ghép:', n, 'glyph·weight')
