@@ -1600,6 +1600,31 @@ def unfold_corner(d, mag=0.05):
                 h1[0],h1[1]=p0[0]+ux/Lu*L,p0[1]+uy/Lu*L; n+=1
     return GD.fmt(cs),n
 
+# G110b 2: móc đầu nét trên (đỉnh lòng → góc nhát cắt) = MỘT cubic không uốn (designer 29/11 "chỗ này các số 2 vẫn gãy")
+def two_hook(d):
+    """2: chuỗi cung từ đỉnh lòng (nút tay nắm ngang) xuống góc nhát cắt → MỘT cubic không uốn"""
+    cs=GD.parse(d); c=cs[0]; segs=[(j,k,ps) for j,(k,ps) in enumerate(c) if ps]; st=[segs[0][2][0]]+[ps[-1] for _,_,ps in segs[1:]]
+    # đoạn L nhát cắt: L đứng (Δx<2, Δy>100) ở bên trái
+    cut=[i for i in range(1,len(segs)) if segs[i][1]=='L' and abs(st[i-1][0]-segs[i][2][0][0])<2 and segs[i][2][0][1]-st[i-1][1]>100 and st[i-1][0]<80][0]
+    # lùi các C trước nhát cắt tới nút có tay nắm ngang
+    k=cut-1; chain=[]
+    while k>=1 and segs[k][1]=='C':
+        chain.insert(0,k)
+        p0=st[k-1]; h1=segs[k][2][0]
+        if abs(h1[1]-p0[1])<0.5 and abs(h1[0]-p0[0])>1: break
+        k-=1
+    p0=np.array(st[chain[0]-1],float); p3=np.array(st[chain[-1]],float)
+    pts=np.vstack([_hbz([st[i-1]]+segs[i][2],np.linspace(0,1,80)[:-1]) for i in chain]+[p3[None]])
+    t0=np.array([math.copysign(1,segs[chain[0]][2][0][0]-p0[0]),0.0])
+    # hướng cuối: dây cung 25 % cuối
+    q=pts[int(len(pts)*0.8)]; t1=(p3-q)/np.linalg.norm(p3-q)
+    P,err=fit_seg(pts,t0,t1)
+    # bảo đảm lồi: tay nắm cuối trên đường p3 → giao hai tiếp tuyến
+    j0=segs[chain[0]][0]
+    c[j0]=('C',[list(P[1]),list(P[2]),list(P[3])])
+    for i in reversed(chain[1:]): del c[segs[i][0]]
+    return GD.fmt(cs),err,len(chain)
+
 def apply_g110(O, TW):
     done=[]
     for ch in '2SŠsš':
@@ -1609,7 +1634,7 @@ def apply_g110(O, TW):
         r=refit_pair(R0,B0)
         if r is None: continue
         R,B,e=r
-        if ch=='2': R=unfold_corner(R)[0]; B=unfold_corner(B)[0]
+        if ch=='2': R=two_hook(unfold_corner(R)[0])[0]; B=two_hook(unfold_corner(B)[0])[0]
         if not GD.horn_compat(R,B): continue
         O[f'{ch}-Regular']=R; O[f'{ch}-Bold']=B
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(R,B,t)
