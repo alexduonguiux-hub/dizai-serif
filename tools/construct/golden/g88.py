@@ -1469,3 +1469,149 @@ def apply_g109(O, TW):
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(R2,B2,t)
         done.append(f'{ch}:{n}')
     return done
+
+# ---------- G110 2 S Š s š: dựng lại đường viền — điểm neo ở cực trị (tiếp tuyến ngang / đứng, tay nắm song song trục), thêm điểm uốn khi cần;
+# R và B dựng cùng lúc (cực trị khớp theo thứ tự, hướng chung tại điểm uốn) — designer 29/11 "gợn sóng S và 2 … điểm mà 2 đầu không song song" ----------
+def _hbz(P,t):
+    t=np.asarray(t)[:,None]; p0,p1,p2,p3=[np.array(p,float) for p in P]
+    return (1-t)**3*p0+3*(1-t)**2*t*p1+3*(1-t)*t*t*p2+t**3*p3
+def _hdbz(P,t):
+    t=np.asarray(t)[:,None]; p0,p1,p2,p3=[np.array(p,float) for p in P]
+    return 3*(1-t)**2*(p1-p0)+6*(1-t)*t*(p2-p1)+3*t*t*(p3-p2)
+def fit_seg(pts,t0,t1):
+    """cubic qua pts[0], pts[-1], tiếp tuyến đơn vị t0 (đầu), t1 (cuối — hướng đi tới điểm cuối)"""
+    pts=np.asarray(pts); p0=pts[0]; p3=pts[-1]
+    d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(pts,axis=0),axis=1))]; u=d/d[-1]
+    for _ in range(6):
+        b1=3*(1-u)**2*u; b2=3*(1-u)*u*u; b0=(1-u)**3; b3=u**3
+        base=np.outer(b0+b1,p0)+np.outer(b2+b3,p3)
+        M=np.c_[np.r_[b1*t0[0],b1*t0[1]],np.r_[-b2*t1[0],-b2*t1[1]]]
+        r=np.r_[pts[:,0]-base[:,0],pts[:,1]-base[:,1]]
+        (a,b),*_=np.linalg.lstsq(M,r,rcond=None)
+        L=np.linalg.norm(p3-p0); a=min(max(a,0.05*L),1.2*L); b=min(max(b,0.05*L),1.2*L)
+        P=(p0,p0+t0*a,p3-t1*b,p3)
+        tt=np.linspace(0,1,600); C=_hbz(P,tt)
+        u=tt[[int(np.argmin(np.linalg.norm(C-p,axis=1))) for p in pts]]
+    C=_hbz(P,np.linspace(0,1,600)); err=max(np.min(np.linalg.norm(C-p,axis=1)) for p in pts)
+    return [list(map(float,q)) for q in P],err
+HV_TOL=2.0
+def chains(d):
+    """mỗi contour → danh sách phần tử ('L', điểm) | ('C', pts, tg) bắt đầu từ một góc"""
+    out=[]
+    for c in GD.parse(d):
+        segs=[(k,ps) for k,ps in c if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]; n=len(segs)
+        items=[(segs[i][0],[st[i-1]]+segs[i][1]) for i in range(1,n)]; m=len(items)
+        def smooth_at(i):
+            a=items[i]; b=items[(i+1)%m]
+            if a[0]!='C' or b[0]!='C': return False
+            v1=np.array(a[1][3])-np.array(a[1][2]); v2=np.array(b[1][1])-np.array(b[1][0])
+            if np.linalg.norm(v1)<1e-6 or np.linalg.norm(v2)<1e-6: return True
+            return np.dot(v1,v2)/np.linalg.norm(v1)/np.linalg.norm(v2)>math.cos(math.radians(6))
+        starts=[i for i in range(m) if not smooth_at(i)]
+        if not starts: return None
+        s0=(starts[0]+1)%m; order=[(s0+j)%m for j in range(m)]
+        start=list(items[order[0]][1][0]); el=[]; j=0
+        while j<m:
+            it=items[order[j]]
+            if it[0]=='L': el.append(('L',list(it[1][1]))); j+=1; continue
+            ch=[it]
+            while j+len(ch)<m and smooth_at(order[j+len(ch)-1]): ch.append(items[order[j+len(ch)]])
+            j+=len(ch)
+            P_=[_hbz(P,np.linspace(0,1,150)[:-1]) for _,P in ch]+[np.array([ch[-1][1][3]],float)]
+            pts=np.vstack(P_); keep=[0]+[q for q in range(1,len(pts)) if np.linalg.norm(pts[q]-pts[q-1])>1e-6]
+            pts=pts[keep]; el.append(('C',pts,np.gradient(pts,axis=0)))
+        out.append((start,el))
+    return out
+def extrema(pts,tg,end_gap=20.0):
+    ex=[]; d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(pts,axis=0),axis=1))]
+    for q in range(3,len(pts)-3):
+        if d[q]<end_gap or d[-1]-d[q]<end_gap: continue                 # cực trị sát đầu chuỗi (góc / nhát cắt) — bỏ
+        for ax in (0,1):
+            if tg[q-1][ax]*tg[q][ax]<0 and (not ex or q-ex[-1][0]>6): ex.append((q,ax))
+    return ex
+def align(eR,eB):
+    """khớp chuỗi cực trị theo loại (LCS)"""
+    a=[k for _,k in eR]; b=[k for _,k in eB]; n,m=len(a),len(b)
+    L=[[0]*(m+1) for _ in range(n+1)]
+    for i in range(n-1,-1,-1):
+        for j in range(m-1,-1,-1):
+            L[i][j]=L[i+1][j+1]+1 if a[i]==b[j] else max(L[i+1][j],L[i][j+1])
+    i=j=0; res=[]
+    while i<n and j<m:
+        if a[i]==b[j]: res.append((eR[i],eB[j])); i+=1; j+=1
+        elif L[i+1][j]>=L[i][j+1]: i+=1
+        else: j+=1
+    return res
+def unit(v): n=np.linalg.norm(v); return v/n if n>1e-9 else v
+def tdir(tg,q,kind):
+    if isinstance(kind,tuple): return kind[1]
+    v=unit(tg[q])
+    if kind==0: return np.array([0.0,math.copysign(1,v[1])])
+    if kind==1: return np.array([math.copysign(1,v[0]),0.0])
+    return v
+def fit_pair(A,B,depth=0):
+    """A,B = (pts, tg, qa, qb, ka, kb) cho R, B → danh sách cặp cubic"""
+    (pR,gR,aR,bR,kaR,kbR),(pB,gB,aB,bB,kaB,kbB)=A,B
+    PR,eR=fit_seg(pR[aR:bR+1],tdir(gR,aR,kaR),tdir(gR,bR,kbR))
+    PB,eB=fit_seg(pB[aB:bB+1],tdir(gB,aB,kaB),tdir(gB,bB,kbB))
+    if max(eR,eB)<=HV_TOL or depth>=2 or min(bR-aR,bB-aB)<16: return [(PR,PB,max(eR,eB))]
+    def mid(p,g,a,b):
+        gg=g[a:b+1]; dg=np.gradient(gg,axis=0); cr=gg[:,0]*dg[:,1]-gg[:,1]*dg[:,0]
+        sw=[q for q in range(4,len(cr)-4) if cr[q-1]*cr[q]<0]
+        return a+(sw[len(sw)//2] if sw else (b-a)//2)
+    mR=mid(pR,gR,aR,bR); mB=mid(pB,gB,aB,bB)
+    # điểm uốn: một hướng chung cho R và B (trung bình) — nội suy không gãy
+    tm=unit(unit(gR[mR])+unit(gB[mB]))
+    return fit_pair((pR,gR,aR,mR,kaR,('t',tm)),(pB,gB,aB,mB,kaB,('t',tm)),depth+1)+fit_pair((pR,gR,mR,bR,('t',tm),kbR),(pB,gB,mB,bB,('t',tm),kbB),depth+1)
+def refit_pair(dR,dB):
+    cR=chains(dR); cB=chains(dB)
+    if cR is None or cB is None or len(cR)!=len(cB): return None
+    outR=[];outB=[]; maxe=0
+    for (sR,eR_),(sB,eB_) in zip(cR,cB):
+        if len(eR_)!=len(eB_): return None
+        nR=[('M',[sR])]; nB=[('M',[sB])]
+        for xR,xB in zip(eR_,eB_):
+            if xR[0]!=xB[0]: return None
+            if xR[0]=='L': nR.append(('L',[xR[1]])); nB.append(('L',[xB[1]])); continue
+            pR,gR=xR[1],xR[2]; pB,gB=xB[1],xB[2]
+            pairs=align(extrema(pR,gR),extrema(pB,gB))
+            cutsR=[(0,None)]+[a for a,_ in pairs]+[(len(pR)-1,None)]
+            cutsB=[(0,None)]+[b for _,b in pairs]+[(len(pB)-1,None)]
+            for i in range(len(cutsR)-1):
+                for PR,PB,e in fit_pair((pR,gR,cutsR[i][0],cutsR[i+1][0],cutsR[i][1],cutsR[i+1][1]),(pB,gB,cutsB[i][0],cutsB[i+1][0],cutsB[i][1],cutsB[i+1][1])):
+                    maxe=max(maxe,e); nR.append(('C',[PR[1],PR[2],PR[3]])); nB.append(('C',[PB[1],PB[2],PB[3]]))
+        nR.append(('Z',[])); nB.append(('Z',[])); outR.append(nR); outB.append(nB)
+    return GD.fmt(outR),GD.fmt(outB),maxe
+
+def unfold_corner(d, mag=0.05):
+    """cung uốn ngược kết thúc / bắt đầu ở góc: tay nắm phía góc đặt lên đường góc → tay nắm kia (đa giác điều khiển lồi, không uốn)"""
+    cs=GD.parse(d); n=0
+    for ci,c in enumerate(cs):
+        bad=[i for cj,i,*_ in infl(GD.fmt(cs),mag=mag) if cj==ci]
+        segs=[(k,ps) for k,ps in c if ps]; st=[segs[0][1][0]]+[ps[-1] for _,ps in segs[1:]]; m=len(segs)
+        for i in bad:
+            p0=st[i-1]; h1,h2,p3=segs[i][1]
+            nk=segs[i+1][0] if i+1<m else segs[1][0]; pk=segs[i-1][0] if i>1 else 'L'
+            if nk=='L':
+                L=math.dist(h2,p3); ux,uy=h1[0]-p3[0],h1[1]-p3[1]; Lu=math.hypot(ux,uy)
+                h2[0],h2[1]=p3[0]+ux/Lu*L,p3[1]+uy/Lu*L; n+=1
+            elif pk=='L':
+                L=math.dist(h1,p0); ux,uy=h2[0]-p0[0],h2[1]-p0[1]; Lu=math.hypot(ux,uy)
+                h1[0],h1[1]=p0[0]+ux/Lu*L,p0[1]+uy/Lu*L; n+=1
+    return GD.fmt(cs),n
+
+def apply_g110(O, TW):
+    done=[]
+    for ch in '2SŠsš':
+        if f'{ch}-Regular' not in O: continue
+        R0,B0=O[f'{ch}-Regular'],O[f'{ch}-Bold']
+        if ch=='2': R0=drop_collinear(straighten_flat(R0)[0]); B0=drop_collinear(straighten_flat(B0)[0])
+        r=refit_pair(R0,B0)
+        if r is None: continue
+        R,B,e=r
+        if ch=='2': R=unfold_corner(R)[0]; B=unfold_corner(B)[0]
+        if not GD.horn_compat(R,B): continue
+        O[f'{ch}-Regular']=R; O[f'{ch}-Bold']=B
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(R,B,t)
+        done.append(f'{ch}:{e:.1f}')
+    return done
