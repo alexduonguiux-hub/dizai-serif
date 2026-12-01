@@ -58,6 +58,7 @@ print('G96 L móc trong đỉnh thân = I:', g88.apply_g96(O), 'weight')
 # G98 R dựng trên B — gỡ (designer 29/11 "đưa chữ R về lại size cũ")
 print('G107 s š bỏ gợn Bold:', g88.apply_g107(O, GD.TW))
 print('G110 2 S s điểm neo ở cực trị (tay nắm ngang / đứng):', g88.apply_g110(O, GD.TW))
+print('G111 gạch nối = dấu trừ, ′ ″ dày:', g88.apply_g111(O, GD.TW))
 print('G95 số 7 thanh trên về 700:', g88.apply_g95(O))
 # G108 làm thẳng hàng tay nắm tại nút trơn ở mọi weight (designer 29/11 "đỉnh chỗ vòm cong của S" — gãy 0.5–1.5° do nội suy R / B)
 n108 = 0

@@ -1640,3 +1640,32 @@ def apply_g110(O, TW):
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(R,B,t)
         done.append(f'{ch}:{e:.1f}')
     return done
+
+# ---------- G111 (designer 01/12): gạch nối - – — _ ­ dày = nhóm dấu toán (− + = …); ′ ″ dày = trung vị nhóm dấu nháy ----------
+def _ybar(d):
+    P=[p for Q in GD.polys(GD.parse(d)) for p in Q]; return min(p[1] for p in P),max(p[1] for p in P)
+def _scale(d,fx=1.0,fy=1.0,cx=None,cy=None,per_contour=False):
+    cs=GD.parse(d); seen=set()
+    for c in cs:
+        P=GD.polys([c])[0]
+        ccx=(min(p[0] for p in P)+max(p[0] for p in P))/2 if (per_contour or cx is None) else cx
+        ccy=(min(p[1] for p in P)+max(p[1] for p in P))/2 if (per_contour or cy is None) else cy
+        for _,ps in c:
+            for p in ps:
+                if id(p) in seen: continue
+                seen.add(id(p)); p[0]=ccx+(p[0]-ccx)*fx; p[1]=ccy+(p[1]-ccy)*fy
+    return GD.fmt(cs)
+PRIME_K = 145.0/127.0
+def apply_g111(O, TW):
+    done=[]
+    for w in ('Regular','Bold'):
+        y0,y1=_ybar(O[f'\u2212-{w}']); tgt=y1-y0                     # bề dày dấu trừ
+        for ch in '-\u2013\u2014_\u00ad':
+            if f'{ch}-{w}' not in O: continue
+            a,b=_ybar(O[f'{ch}-{w}']); O[f'{ch}-{w}']=_scale(O[f'{ch}-{w}'],fy=tgt/(b-a)); done.append(ch)
+        for ch in '\u2032\u2033':
+            if f'{ch}-{w}' in O: O[f'{ch}-{w}']=_scale(O[f'{ch}-{w}'],fx=PRIME_K,per_contour=True); done.append(ch)
+    for ch in set(done):
+        if GD.horn_compat(O[f'{ch}-Regular'],O[f'{ch}-Bold']):
+            for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(O[f'{ch}-Regular'],O[f'{ch}-Bold'],t)
+    return ''.join(sorted(set(done)))
