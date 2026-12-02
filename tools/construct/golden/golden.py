@@ -2852,10 +2852,11 @@ def _hspans(d, y):
             (x0, y0), (x1, y1) = pl[i], pl[(i + 1) % len(pl)]
             if (y0 - y)*(y1 - y) < 0: xs.append(x0 + (y - y0)*(x1 - x0)/(y1 - y0))
     xs.sort(); return [(xs[i], xs[i + 1]) for i in range(0, len(xs) - 1, 2)]
+LIG_K = 0.8                                                       # G112 khoảng thân chữ ghép = 0.8 × lòng n (designer 02/12 "giảm khoảng cách ff ft tf tt")
 def lig_build(da, db, df, dn, dt):
     sn = _hspans(dn, 250); st = _hspans(df, 250)
     if len(sn) < 2 or not st: return None
-    dl = st[0][1] + (sn[1][0] - sn[0][1]) - st[0][0]
+    dl = st[0][1] + LIG_K*(sn[1][0] - sn[0][1]) - st[0][0]
     ys = sorted(set(round(p[1], 2) for pl in polys(parse(dt)) for p in pl if 400 < p[1] < 560))
     yt = max(ys); yb = max(y for y in ys if y < yt - 5)             # thanh t: mặt trên (x-height) / mặt dưới
     ym = (yt + yb)/2
