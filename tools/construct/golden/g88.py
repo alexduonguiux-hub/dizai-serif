@@ -1674,12 +1674,15 @@ def apply_g111(O, TW):
 # a dựng lại đường viền như G110 — điểm neo ở cực trị (tay nắm ngang / đứng), R và B cùng lúc; chữ có dấu dựng từ a thay contour a tương ứng ----------
 def _cpts(c): return [p for _,ps in c for p in ps]
 def _same_shift(c, ref):
-    """c = ref dời (dx, dy)? → (dx, dy) | None"""
-    a=_cpts(c); b=_cpts(ref)
-    if len(a)!=len(b) or [k for k,_ in c]!=[k for k,_ in ref]: return None
-    dx=a[0][0]-b[0][0]; dy=a[0][1]-b[0][1]
-    return (dx,dy) if all(abs(p[0]-q[0]-dx)<0.5 and abs(p[1]-q[1]-dy)<0.5 for p,q in zip(a,b)) else None
-A_FAM='aàáảãạăằắẳẵặâầấẩẫậ'
+    """contour c = contour ref dời (dx, dy)? — so khung bao (≤ 1 u) và diện tích (≤ 1 %); ä å có điểm đầu / số đoạn khác a → không so từng điểm"""
+    P=GD.polys([c])[0]; Q=GD.polys([ref])[0]
+    bp=(min(p[0] for p in P),min(p[1] for p in P),max(p[0] for p in P),max(p[1] for p in P))
+    bq=(min(p[0] for p in Q),min(p[1] for p in Q),max(p[0] for p in Q),max(p[1] for p in Q))
+    dx=bp[0]-bq[0]; dy=bp[1]-bq[1]
+    if abs(bp[2]-bq[2]-dx)>1 or abs(bp[3]-bq[3]-dy)>1: return None
+    ar=lambda R: abs(sum(R[i][0]*R[i-1][1]-R[i-1][0]*R[i][1] for i in range(len(R))))/2
+    return (dx,dy) if abs(ar(P)-ar(Q))<=0.01*ar(Q) else None
+A_FAM='aàáảãạăằắẳẵặâầấẩẫậäå'
 def apply_g113(O, TW):
     if 'a-Regular' not in O: return ''
     R0,B0=O['a-Regular'],O['a-Bold']
