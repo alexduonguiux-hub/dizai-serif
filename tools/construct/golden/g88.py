@@ -1669,3 +1669,39 @@ def apply_g111(O, TW):
         if GD.horn_compat(O[f'{ch}-Regular'],O[f'{ch}-Bold']):
             for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(O[f'{ch}-Regular'],O[f'{ch}-Bold'],t)
     return ''.join(sorted(set(done)))
+
+# ---------- G113 (designer 08/12 "bụng trên chữ a còn gãy, xử lý như chữ s … giảm bớt điểm để nét chính xác mềm mại hơn"):
+# a dựng lại đường viền như G110 — điểm neo ở cực trị (tay nắm ngang / đứng), R và B cùng lúc; chữ có dấu dựng từ a thay contour a tương ứng ----------
+def _cpts(c): return [p for _,ps in c for p in ps]
+def _same_shift(c, ref):
+    """c = ref dời (dx, dy)? → (dx, dy) | None"""
+    a=_cpts(c); b=_cpts(ref)
+    if len(a)!=len(b) or [k for k,_ in c]!=[k for k,_ in ref]: return None
+    dx=a[0][0]-b[0][0]; dy=a[0][1]-b[0][1]
+    return (dx,dy) if all(abs(p[0]-q[0]-dx)<0.5 and abs(p[1]-q[1]-dy)<0.5 for p,q in zip(a,b)) else None
+A_FAM='aàáảãạăằắẳẵặâầấẩẫậ'
+def apply_g113(O, TW):
+    if 'a-Regular' not in O: return ''
+    R0,B0=O['a-Regular'],O['a-Bold']
+    r=refit_pair(R0,B0)
+    if r is None: return 'refit lỗi'
+    R,B,e=r
+    if not GD.horn_compat(R,B): return 'R/B lệch'
+    new={'Regular':GD.parse(R),'Bold':GD.parse(B)}; old={'Regular':GD.parse(R0),'Bold':GD.parse(B0)}
+    done=[]
+    for ch in A_FAM:
+        if f'{ch}-Regular' not in O: continue
+        out={}
+        for w in ('Regular','Bold'):
+            cs=GD.parse(O[f'{ch}-{w}']); n=0
+            for i,c in enumerate(cs):
+                for ref,nw in zip(old[w],new[w]):
+                    s=_same_shift(c,ref)
+                    if s: cs[i]=[[k,[[p[0]+s[0],p[1]+s[1]] for p in ps]] for k,ps in nw]; n+=1; break
+            out[w]=(GD.fmt(cs),n)
+        if out['Regular'][1]!=len(old['Regular']) or out['Bold'][1]!=len(old['Bold']): continue
+        if not GD.horn_compat(out['Regular'][0],out['Bold'][0]): continue
+        for w in ('Regular','Bold'): O[f'{ch}-{w}']=out[w][0]
+        for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(O[f'{ch}-Regular'],O[f'{ch}-Bold'],t)
+        done.append(ch)
+    return f'{"".join(done)} (sai số {e:.1f})'
