@@ -1683,12 +1683,60 @@ def _same_shift(c, ref):
     ar=lambda R: abs(sum(R[i][0]*R[i-1][1]-R[i-1][0]*R[i][1] for i in range(len(R))))/2
     return (dx,dy) if abs(ar(P)-ar(Q))<=0.01*ar(Q) else None
 A_FAM='aàáảãạăằắẳẵặâầấẩẫậäå'
+# G114 (designer 12/12 "nét trên của bụng móc trên chữ a vẫn không smooth"): mép ngoài vòm trên a (thân phải → đỉnh → đầu nét trái)
+# — giữ nút thân, nút đầu nét, đỉnh trên y cực đại (tay nắm ngang), chọn lại độ dài tay nắm + vị trí x đỉnh + hướng đầu nét (≤ 10°)
+# để độ cong biến thiên đều nhất (min ∫(dκ/ds)², liền độ cong G2 ở đỉnh), đường viền lệch ≤ A_TOP_TOL u
+A_TOP_TOL = 4.0
+def _kap_t(P,t):
+    P=np.asarray(P,float); t=np.asarray(t)[:,None]
+    d1=3*(1-t)**2*(P[1]-P[0])+6*(1-t)*t*(P[2]-P[1])+3*t*t*(P[3]-P[2]); d2=6*(1-t)*(P[2]-2*P[1]+P[0])+6*t*(P[3]-2*P[2]+P[1])
+    return (d1[:,0]*d2[:,1]-d1[:,1]*d2[:,0])/np.linalg.norm(d1,axis=1)**3
+def a_top_fair(d, tol=A_TOP_TOL):
+    from scipy.optimize import minimize
+    cs=GD.parse(d); c=cs[0]
+    idx=[j for j,(k,ps) in enumerate(c) if ps]
+    st={j:(c[idx[idx.index(j)-1]][1][-1] if idx.index(j)>0 else None) for j in idx}
+    # đỉnh: nút trên-cùng nối hai C
+    cand=[j for j in idx[1:-1] if c[j][0]=='C' and c[idx[idx.index(j)+1]][0]=='C']
+    jc=max(cand,key=lambda j:c[j][1][2][1]); jn=idx[idx.index(jc)+1]
+    p0=np.array(st[jc],float); h1,h2,C=[np.array(q,float) for q in c[jc][1]]; g1,g2,p3=[np.array(q,float) for q in c[jn][1]]
+    if abs(h2[1]-C[1])>0.5 or abs(g1[1]-C[1])>0.5 or abs(h1[0]-p0[0])>0.5: return d,None
+    sgn=np.sign(h1[1]-p0[1]); u=p3-g2; ang=math.atan2(u[1],u[0])
+    orig=[(p0,h1,h2,C),(C,g1,g2,p3)]
+    t=np.linspace(0,1,80); tt=t[:,None]
+    bz=lambda P,t_: (1-t_)**3*P[0]+3*(1-t_)**2*t_*P[1]+3*(1-t_)*t_*t_*P[2]+t_**3*P[3]
+    O=np.vstack([bz(np.array(P),np.linspace(0,1,300)[:,None]) for P in orig])
+    dirc=np.sign(h2[0]-C[0])
+    def build(v):
+        a,b1,b2,cc,dx,da=v; C2=C+[dx,0]; th=ang+math.radians(da); u3=np.array([math.cos(th),math.sin(th)])
+        return (p0,p0+[0,sgn*a],C2+[dirc*b1,0],C2),(C2,C2-[dirc*b2,0],p3-u3*cc,p3)
+    def cost(v):
+        if abs(v[5])>10 or min(v[:4])<5: return 1e12
+        s1,s2=build(v); k=np.r_[_kap_t(s1,t),_kap_t(s2,t)]; pts=np.vstack([bz(np.array(s1),tt),bz(np.array(s2),tt)])
+        ds=np.maximum(np.linalg.norm(np.diff(pts,axis=0),axis=1),1e-6); dk=np.diff(k)/ds
+        dev=np.array([np.min(np.linalg.norm(O-p,axis=1)) for p in pts[::2]])
+        g2=_kap_t(s1,[1.0])[0]-_kap_t(s2,[0.0])[0]
+        return 1e6*np.sum(dk**2*ds)+1e9*g2**2+100*np.sum(np.maximum(dev-tol,0)**2)
+    v0=[abs(h1[1]-p0[1]),abs(h2[0]-C[0]),abs(C[0]-g1[0]),float(np.linalg.norm(u)),0.0,0.0]
+    best=None
+    for dx0 in (0.0,-12.0,-24.0):                                  # nhiều điểm xuất phát (Nelder-Mead dễ kẹt cực tiểu cục bộ)
+        for k1 in (1.0,1.15):
+            st0=[v0[0]*k1,v0[1],v0[2]*0.6,v0[3]*1.2,dx0,0.0]
+            r=minimize(cost,st0,method='Nelder-Mead',options={'maxiter':20000,'maxfev':20000,'xatol':1e-4,'fatol':1e-10})
+            r=minimize(cost,r.x,method='Powell')
+            if best is None or r.fun<best.fun: best=r
+    r=best
+    s1,s2=build(r.x)
+    c[jc]=('C',[list(map(float,q)) for q in s1[1:]]); c[jn]=('C',[list(map(float,q)) for q in s2[1:]])
+    pts=np.vstack([bz(np.array(s1),tt),bz(np.array(s2),tt)]); dev=max(np.min(np.linalg.norm(O-p,axis=1)) for p in pts)
+    return GD.fmt(cs),dev
 def apply_g113(O, TW):
     if 'a-Regular' not in O: return ''
     R0,B0=O['a-Regular'],O['a-Bold']
     r=refit_pair(R0,B0)
     if r is None: return 'refit lỗi'
     R,B,e=r
+    R,dvR=a_top_fair(R); B,dvB=a_top_fair(B)                      # G114 mép trên vòm a: độ cong đều
     if not GD.horn_compat(R,B): return 'R/B lệch'
     new={'Regular':GD.parse(R),'Bold':GD.parse(B)}; old={'Regular':GD.parse(R0),'Bold':GD.parse(B0)}
     done=[]
@@ -1707,4 +1755,4 @@ def apply_g113(O, TW):
         for w in ('Regular','Bold'): O[f'{ch}-{w}']=out[w][0]
         for w,t in TW.items(): O[f'{ch}-{w}']=GD.lerp_d(O[f'{ch}-Regular'],O[f'{ch}-Bold'],t)
         done.append(ch)
-    return f'{"".join(done)} (sai số {e:.1f})'
+    return f'{"".join(done)} (sai số {e:.1f} · G114 mép trên lệch R {dvR or 0:.1f} / B {dvB or 0:.1f})'
