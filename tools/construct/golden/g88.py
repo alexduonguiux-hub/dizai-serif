@@ -1691,7 +1691,9 @@ def _kap_t(P,t):
     P=np.asarray(P,float); t=np.asarray(t)[:,None]
     d1=3*(1-t)**2*(P[1]-P[0])+6*(1-t)*t*(P[2]-P[1])+3*t*t*(P[3]-P[2]); d2=6*(1-t)*(P[2]-2*P[1]+P[0])+6*t*(P[3]-2*P[2]+P[1])
     return (d1[:,0]*d2[:,1]-d1[:,1]*d2[:,0])/np.linalg.norm(d1,axis=1)**3
-def a_top_fair(d, tol=A_TOP_TOL):
+A_TAIL_DROP = 20.0                                                 # G114b hạ đuôi 20 u (designer 12/12)
+def a_top_fair(d, tol=A_TOP_TOL, drop=None):
+    drop=A_TAIL_DROP if drop is None else drop
     from scipy.optimize import minimize
     cs=GD.parse(d); c=cs[0]
     idx=[j for j,(k,ps) in enumerate(c) if ps]
@@ -1700,6 +1702,11 @@ def a_top_fair(d, tol=A_TOP_TOL):
     cand=[j for j in idx[1:-1] if c[j][0]=='C' and c[idx[idx.index(j)+1]][0]=='C']
     jc=max(cand,key=lambda j:c[j][1][2][1]); jn=idx[idx.index(jc)+1]
     p0=np.array(st[jc],float); h1,h2,C=[np.array(q,float) for q in c[jc][1]]; g1,g2,p3=[np.array(q,float) for q in c[jn][1]]
+    if drop:                                                       # G114b hạ đuôi (nút đầu nét trên nhát cắt) — designer 12/12 "đuôi curve kéo cao quá"
+        P3o=list(c[jn][1][2]); p3=p3-[0,drop]; g2=g2-[0,drop]
+        for k_,ps_ in c:
+            for q in ps_:
+                if abs(q[0]-P3o[0])<1e-6 and abs(q[1]-P3o[1])<1e-6: q[1]-=drop
     if abs(h2[1]-C[1])>0.5 or abs(g1[1]-C[1])>0.5 or abs(h1[0]-p0[0])>0.5: return d,None
     sgn=np.sign(h1[1]-p0[1]); u=p3-g2; ang=math.atan2(u[1],u[0])
     orig=[(p0,h1,h2,C),(C,g1,g2,p3)]
