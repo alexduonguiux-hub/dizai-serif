@@ -15,7 +15,8 @@ Quyết định của designer (14/12):
 | C1 | Co ngang toàn glyph quanh gốc x | × 0.70 |
 | C2 | Giữ độ dày vuông góc từng đoạn nét: mép dời ngang δ = T·(1/sinθ′ − k/sinθ)/2 về phía ra khỏi mực (θ, θ′ góc mép–trục ngang trước / sau co); chỗ nối = giao hai mép đã dời (chỉ trượt vào trong mép, không kéo dài đỉnh / mũi); bù lặp tới khi lệch ≤ 1 u | T = Golden |
 | C3 | Chân loe, móc tay loe: dời nguyên khối theo mép thân (không co) | = Golden |
-| C4 | Bụng cong (O C G D Q S P R B U J 0 2 3 5 6 8 9 & …): dựng lại đường viền, điểm neo ở cực trị, độ cong biến thiên đều (như G110 / G114), giữ độ dày | lệch hình ≤ 4 u |
+| C2b | Lượng dời ngang chỉ xác định ở nét đứng / chéo; neo giữa hai nét ngang (đỉnh cung tiếp tuyến ngang) nhận lượng dời nội suy theo độ dài viền → nét ngang theo thân, không đảo chiều (lỗi tay T) | |
+| C4 | Nhịp cong Golden (designer 14/12 "không còn cảm giác bị bóp"): mỗi đoạn cong giữ neo (C2), tiếp tuyến = tiếp tuyến Golden co ngang, độ dài tay nắm tối ưu để biên dạng độ cong κ(s)/κ̄ trùng Golden + độ dày vuông góc tại ¼ ½ ¾ cung bằng Golden (trọng số 0.7) | chỉ số bóp P = κmax/κ̄, so Golden |
 | C5 | K: tay trên dày bằng chân dưới | T tay = T chân |
 | C6 | Dấu tiếng Việt: co theo chữ, giữ độ dày dấu Golden | |
 | C7 | Spacing / kerning tính lại (spacing.py), chữ thường trỏ về chữ hoa | |
