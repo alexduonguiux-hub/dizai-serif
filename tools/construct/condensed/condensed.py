@@ -3,7 +3,7 @@ C1 co ngang 0.70 · C2 giữ độ dày vuông góc từng nét · C3 chân loe 
 C5 K tay trên dày bằng chân · C6 dấu co theo chữ, giữ độ dày · C7 chữ thường = chữ hoa (ß → SS)
     DIZAI_OUT=out/condensed python3 tools/construct/condensed/condensed.py
 """
-import os, sys, json, time
+import os, sys, json, time, unicodedata
 from multiprocessing import Pool
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, os.path.join(H, '..'), os.path.join(H, '..', 'golden')]
 import golden as GD, cond, fair, refit
@@ -19,6 +19,78 @@ def uc(c):
     if c == 'ȷ': return 'J'
     u = c.upper()
     return u if len(u) == 1 and u != c else None
+
+
+BASE_OF = {'Đ': 'D', 'Ð': 'D'}                                   # C10 chữ = chữ gốc + thanh: bụng / thân lấy đúng chữ gốc Condensed
+def base_keep(ga, gb, na, nb):
+    """ga/gb: Golden chữ ghép / chữ gốc; na/nb: Condensed. Kết quả = contour chữ gốc Condensed (đúng chiều chữ gốc) + các nút thanh
+    chèn vào cạnh thân thẳng đứng chứa chúng: nút trên cạnh thân bám cạnh thân Condensed, đầu thanh giữ độ vươn của bản co."""
+    GA, GB, NA, NB = (GD.parse(x) for x in (ga, gb, na, nb))
+    if not (len(GA) == len(GB) == len(NA) == len(NB)): return na
+    if any([k for k, _ in a] != [k for k, _ in b] for a, b in zip(GA, NA)) or any([k for k, _ in a] != [k for k, _ in b] for a, b in zip(GB, NB)): return na
+    from collections import Counter
+    E = lambda C: [ps[-1] if ps else None for k, ps in C]
+    cnt = Counter(round(a[0] - b[0], 1) for ca, cb in zip(GA, GB) for a in E(ca) if a for b in E(cb) if b and abs(a[1] - b[1]) < 0.3)
+    dxg = cnt.most_common(1)[0][0]
+    def find(p, cb):
+        return next((j for j, q in enumerate(E(cb)) if q and abs(p[0] - q[0] - dxg) < 0.5 and abs(p[1] - q[1]) < 0.5), None)
+    # tịnh tiến Condensed: nút trùng có x Golden nhỏ nhất (mép trái thân)
+    cand = [(e[0], ci, i, find(e, GB[ci])) for ci, ca in enumerate(GA) for i, e in enumerate(E(ca)) if e and find(e, GB[ci]) is not None]
+    _, ci0, i0, j0 = min(cand); dxn = NA[ci0][i0][1][-1][0] - NB[ci0][j0][1][-1][0]
+    out = []
+    for ci, (ca, cb, na_, nb_) in enumerate(zip(GA, GB, NA, NB)):
+        eg = E(ca); n = len(ca) - 1                                # bỏ Z
+        free = [i for i in range(1, n) if eg[i] and find(eg[i], cb) is None]
+        if any(ca[i][0] != 'L' for i in free): return na
+        runs = []
+        for i in free:
+            if runs and i == runs[-1][-1] + 1: runs[-1].append(i)
+            else: runs.append([i])
+        oc = [[k, [[x + dxn, y] for x, y in ps]] for k, ps in nb_]
+        ins = {}
+        for r in runs:
+            ys = (eg[r[0]][1], eg[r[-1]][1]); xs = eg[r[0]][0] - dxg
+            seg = next((jj for jj in range(1, len(cb)) if cb[jj][0] == 'L' and cb[jj][1] and abs(cb[jj - 1][1][-1][0] - xs) < 0.5
+                        and abs(cb[jj][1][-1][0] - xs) < 0.5 and min(cb[jj - 1][1][-1][1], cb[jj][1][-1][1]) <= min(ys)
+                        and max(ys) <= max(cb[jj - 1][1][-1][1], cb[jj][1][-1][1])), None)
+            if seg is None: return na
+            up = cb[seg][1][-1][1] > cb[seg - 1][1][-1][1]
+            rr = r if (ys[1] > ys[0]) == up else r[::-1]
+            b0, b1 = nb_[seg - 1][1][-1], nb_[seg][1][-1]
+            pts = []; delta = 0.0
+            for i in rr:
+                g = eg[i]; q = na_[i][1][-1]
+                if abs(g[0] - dxg - xs) < 0.5:
+                    t = (g[1] - b0[1])/(b1[1] - b0[1]) if b1[1] != b0[1] else 0.0
+                    x = b0[0] + t*(b1[0] - b0[0]) + dxn; delta = x - q[0]; pts.append([x, q[1]])
+                else: pts.append([q[0] + delta, q[1]])
+            ins.setdefault(seg, []).extend(pts)
+        res = []
+        for jj, s_ in enumerate(oc):
+            if jj in ins: res += [['L', [p]] for p in ins[jj]]
+            res.append(s_)
+        out.append(res)
+    return GD.fmt(out)
+
+def horn_keep(ga, na):
+    """C11 sừng Ư (một tấm chung với Ơ, giữ cỡ Golden): các đoạn sừng = đoạn Golden tịnh tiến theo mép phải thân Condensed
+    (khe sừng – chân loe đỉnh thân giữ như Golden, không dính)"""
+    GA, NA = GD.parse(ga), GD.parse(na)
+    if len(GA) != len(NA): return na
+    out = []
+    for ca, cn in zip(GA, NA):
+        if [k for k, _ in ca] != [k for k, _ in cn]: return na
+        e = [ps[-1] if ps else None for k, ps in ca]
+        i0 = next((i for i in range(1, len(ca) - 1) if ca[i][0] == 'L' and e[i] and e[i - 1] and abs(e[i][0] - e[i - 1][0]) < 0.5
+                   and 500 < e[i][1] < 600 and e[i + 1] and e[i + 1][0] > e[i][0] + 5), None)
+        if i0 is None: out.append(cn); continue
+        xs = e[i0][0]; j = next((j for j in range(i0 + 2, len(ca)) if e[j] and abs(e[j][0] - xs) < 0.5), None)
+        if j is None or j - i0 > 10: out.append(cn); continue
+        while j + 1 < len(ca) and e[j + 1] and e[j][1] < 695 and j - i0 < 12: j += 1     # + cạnh thân & chân loe đỉnh thân tới đỉnh (y 700)
+        dx = cn[i0][1][-1][0] - xs; oc = [list(s) for s in cn]
+        for i in range(i0 + 1, j + 1): oc[i] = [ca[i][0], [[x + dx, y] for x, y in ca[i][1]]]
+        out.append(oc)
+    return GD.fmt(out)
 
 FOUR_K = K                                                         # C8 khe nhát cắt thân 4 – râu ≥ K × khe Golden
 def _bz(P, t):
@@ -141,6 +213,12 @@ def main():
         if GD.horn_compat(fr, fb): N[f'{c}-Regular'], N[f'{c}-Bold'] = fr, fb
         elif GD.horn_compat(xr, xb): N[f'{c}-Regular'], N[f'{c}-Bold'] = xr, xb; bad.append((c, 'bỏ fair (R/B lệch)'))
         else: bad.append((c, 'R/B lệch'))
+    for c in chars:                                                  # C11 sừng Ư
+        if 'Ư' in unicodedata.normalize('NFC', unicodedata.normalize('NFD', c)[:2]) and f'{c}-Regular' in N:
+            for w in ('Regular', 'Bold'): N[f'{c}-{w}'] = horn_keep(O[f'{c}-{w}'], N[f'{c}-{w}'])
+    for c, b in BASE_OF.items():                                     # C10 Đ Ð = D + thanh
+        if f'{c}-Regular' in N and f'{b}-Regular' in N:
+            for w in ('Regular', 'Bold'): N[f'{c}-{w}'] = base_keep(O[f'{c}-{w}'], O[f'{b}-{w}'], N[f'{c}-{w}'], N[f'{b}-{w}'])
     for c, u in lower.items():
         for w in ('Regular', 'Bold'):
             if f'{u}-{w}' in N: N[f'{c}-{w}'] = N[f'{u}-{w}']

@@ -1,4 +1,4 @@
-# AnNam Condensed — chữ hoa (rule book C1–C9)
+# AnNam Condensed — chữ hoa (rule book C1–C11)
 
 Dựng từ AnNam Golden (bản đã build). Font chỉ hoa: gõ chữ thường ra chữ hoa. 4 weight (Regular, Medium, SemiBold, Bold) + variable, dựng từ hai master Regular / Bold.
 
@@ -22,3 +22,5 @@ Quyết định của designer (14/12):
 | C7 | Spacing / kerning tính lại (spacing.py), chữ thường trỏ về chữ hoa | |
 | C8 | QA: gãy 0.3–12°, gợn, đoạn siêu ngắn, khấc, chân loe so Golden, độ dày từng đoạn so Golden (≤ 6 %), tương thích R / B | 0 lỗi |
 | C9 | Medium / SemiBold nội suy từ Regular / Bold | 1/3, 2/3 |
+| C10 | Chữ = chữ gốc + thanh (Đ Ð = D + thanh; designer 14/12 "lẽ ra nó được dựng từ D"): contour lấy đúng chữ gốc Condensed, nút thanh chèn vào cạnh thân, đầu thanh giữ độ vươn bản co | bụng Đ ≡ bụng D |
+| C11 | Sừng Ư (một tấm chung với Ơ; designer 14/12 "dấu Ư bị dính vào thân"): sừng + cạnh thân + chân loe đỉnh thân = Golden, tịnh tiến theo mép phải thân Condensed | khe sừng – thân = Golden |
