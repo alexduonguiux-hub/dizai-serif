@@ -121,7 +121,12 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
         for n_,i in enumerate(idx):                       # C2c: đoạn thẳng ngắn (< 25 u) giữ hướng Golden co ngang (chân móc Ư)
             if segs[i][0]!='L': continue
             P0=np.array(prevA[i],float); p=np.array(orig[i][-1],float)
-            if 1e-6<np.linalg.norm(p-P0)<25 and abs(p[0]-P0[0])>0.5:
+            j_=idx[(n_+1)%len(idx)]; pj=np.array(orig[j_][-1],float)
+            vert_next = segs[j_][0]=='L' and abs(pj[0]-p[0])<0.5 and abs(pj[1]-p[1])>1      # đoạn sau là mép thân đứng
+            flat = abs(p[1]-P0[1])<1.0
+            if vert_next and 1e-6<np.linalg.norm(p-P0)<(40 if flat else 25) and abs(p[0]-P0[0])>0.5:
+                newA[idx[n_-1]]=newA[i]-np.array([k*(p[0]-P0[0]),p[1]-P0[1]])                 # C2c': neo phía thân đứng (đỉnh phẳng số 1)
+            elif 1e-6<np.linalg.norm(p-P0)<25 and abs(p[0]-P0[0])>0.5:
                 newA[i]=newA[idx[n_-1]]+np.array([k*(p[0]-P0[0]),p[1]-P0[1]])
         for n_,i in enumerate(idx):                       # C2d: nét ngang thẳng không teo / đảo chiều: dài ≥ 0.5·k·Golden (đáy bụng R)
             if segs[i][0]!='L': continue
@@ -139,6 +144,8 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
                 P0=np.array(prevA[i],float); p=np.array(orig[i][-1],float); dx,dy=p-P0
                 onl=lambda q: abs(q[1])<1.5 or abs(q[1]-CAP)<1.5
                 if abs(dx)<=FLARE_DX and 12<=abs(dy)<=FLARE_DY and onl(p)!=onl(P0):
+                    adj=segs[idx[(n_+1)%len(idx)]][0] if onl(P0) else segs[idx[n_-1]][0]
+                    if (abs(dx)>55 or abs(dy)>110) and adj!='L': continue   # C3c loe cao (A) phải mọc từ nét thẳng; đáy chéo cong số 2, † ‡ không phải loe
                     flare.add(i); ip=idx[n_-1]
                     if onl(p): newA[i]=newA[ip]+(p-P0)
                     else: newA[ip]=newA[i]+(P0-p)
