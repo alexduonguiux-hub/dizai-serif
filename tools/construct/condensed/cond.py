@@ -151,7 +151,7 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
                 nk = i if nearEnd else ip; fk = ip if nearEnd else i
                 other = idx[(n_+1)%nI] if nearEnd else idx[n_-2]     # nét thân kề điểm bắt đầu loe
                 N0=newA[nk].copy(); F0=newA[fk]; Q=newA[other]; v=Q-N0; L=np.linalg.norm(v)
-                if L<1e-6 or abs(v[1])/L<0.5: continue
+                if L<30 or abs(v[1])/L<0.5: continue           # nét thân kề quá ngắn (Æ, chân trong A) → không dời
                 u=v/L; step=min(FLARE_UP/abs(u[1]), 0.4*L)
                 newA[nk]=N0+u*step; FX[i]=(N0,newA[nk].copy(),F0.copy())
         for n_,i in enumerate(idx):
