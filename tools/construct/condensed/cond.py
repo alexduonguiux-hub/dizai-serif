@@ -13,6 +13,7 @@ def _ray(E,p,v,maxd=400):
     ok=(np.abs(den)>1e-9)&(t>0.8)&(s>=0)&(s<=1)
     return float(t[ok].min()) if ok.any() else None
 CAP=700
+FLARE_UP=0.0                                       # C3b (designer 14/12 "vị trí bắt đầu chân loe cao lên")
 DBG=False
 def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, segMid=None, add=None):
     """co ngang × k, giữ độ dày VUÔNG GÓC của từng nét: mỗi đoạn đo T (tia pháp tuyến vào mực, trung vị 3 điểm);
@@ -118,12 +119,35 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
                     flare.add(i); ip=idx[n_-1]
                     if onl(p): newA[i]=newA[ip]+(p-P0)
                     else: newA[ip]=newA[i]+(P0-p)
+        FX={}                                              # C3b: điểm bắt đầu loe dời lên theo mép thân FLARE_UP u (loe xòe hơn)
+        if keep_flare and FLARE_UP>0:
+            for n_,i in enumerate(idx):
+                if i not in flare: continue
+                ip=idx[n_-1]; P0=np.array(prevA[i],float); p=np.array(orig[i][-1],float)
+                nearEnd = abs(P0[1])<1.5 or abs(P0[1]-CAP)<1.5       # đầu đoạn nằm trên đường kẻ → điểm cuối là điểm bắt đầu loe
+                nk = i if nearEnd else ip; fk = ip if nearEnd else i
+                other = idx[(n_+1)%nI] if nearEnd else idx[n_-2]     # nét thân kề điểm bắt đầu loe
+                N0=newA[nk].copy(); F0=newA[fk]; Q=newA[other]; v=Q-N0; L=np.linalg.norm(v)
+                if L<1e-6 or abs(v[1])/L<0.5: continue
+                u=v/L; step=min(FLARE_UP/abs(u[1]), 0.4*L)
+                newA[nk]=N0+u*step; FX[i]=(N0,newA[nk].copy(),F0.copy())
         for n_,i in enumerate(idx):
             k_,ps=segs[i]; X=newA[i]; P0=np.array(prevA[i],float); X0=newA[idx[n_-1]]
+            if i in FX:                                    # dựng đoạn loe theo neo cũ rồi biến đổi affine: neo cũ → neo mới, đầu loe đứng yên
+                N0,N1,F0=FX[i]
+                if np.linalg.norm(X-N1)<1e-6: X=N0
+                else: X0=N0
             if k_=='C':
                 kk=1.0 if i in flare else k
                 h1=np.array(orig[i][0],float); h2=np.array(orig[i][1],float); p=np.array(orig[i][2],float)
                 ps[0]=list(X0+[kk*(h1[0]-P0[0]),h1[1]-P0[1]]); ps[1]=list(X+[kk*(h2[0]-p[0]),h2[1]-p[1]])
+            if i in FX:
+                N0,N1,F0=FX[i]; d0=N0-F0; d1=N1-F0
+                if abs(d0[1])>1e-6:
+                    f=d1[1]/d0[1]; sh=(d1[0]-d0[0])/d0[1]
+                    mp=lambda q: list(F0+np.array([(q[0]-F0[0])+sh*(q[1]-F0[1]), f*(q[1]-F0[1])]))
+                    if k_=='C': ps[0]=mp(ps[0]); ps[1]=mp(ps[1])
+                X=newA[i]
             ps[-1]=list(X)
         if segs[0][0]=='M': segs[0][1][0]=list(segs[idx[-1]][1][-1])
         out.append(segs)

@@ -20,6 +20,46 @@ def uc(c):
     u = c.upper()
     return u if len(u) == 1 and u != c else None
 
+FOUR_K = K                                                         # C8 khe nhát cắt thân 4 – râu ≥ K × khe Golden
+def _bz(P, t):
+    import numpy as np
+    P = np.array(P, float); return (1-t)**3*P[0] + 3*(1-t)**2*t*P[1] + 3*(1-t)*t*t*P[2] + t**3*P[3]
+def _four_parts(d):
+    import numpy as np
+    from shapely.geometry import LineString
+    c = GD.parse(d)[0]; st = None; segs = []
+    for i, (k, ps) in enumerate(c):
+        if k == 'M': st = ps[0]; continue
+        if not ps: continue
+        segs.append((i, k, st, ps)); st = ps[-1]
+    dg = [s for s in segs if s[1] == 'C' and s[2][1] > 600 and s[3][-1][1] < 200]
+    ct = [s for s in segs if s[1] == 'L' and s[3][0][1] > 690 and 500 < s[2][1] < 690]
+    if not dg or not ct: return None
+    t = np.linspace(0, 1, 200)[:, None]
+    return c, LineString(_bz([dg[0][2]] + dg[0][3], t)), ct[0]
+def four_cut(d, dg):
+    """C8 (designer 14/12 "nét cắt xéo chân đứng số 4 nên cắt xéo thêm để k dính vào râu"): góc dưới nhát cắt xéo đầu thân 4
+    trượt xuống theo mép trái thân tới khi khe nhát cắt – râu ≥ FOUR_K × khe Golden"""
+    from shapely.geometry import LineString
+    a = _four_parts(dg); b = _four_parts(d)
+    if not a or not b: return d, None
+    _, Lg, cg = a; c, Lc, cc = b
+    need = FOUR_K * Lg.distance(LineString([cg[2], cg[3][0]]))
+    lo_, top = list(cc[2]), cc[3][0]
+    gap = lambda y: Lc.distance(LineString([[lo_[0], y], top]))
+    if gap(lo_[1]) >= need: return d, round(gap(lo_[1]), 1)
+    y0, y1 = lo_[1], 320.0                                           # trượt XUỐNG: nhát cắt dốc hơn, cắt sâu hơn vào góc thân
+    if gap(y1) < need: return d, None
+    for _ in range(40):
+        m = (y0 + y1) / 2
+        if gap(m) < need: y0 = m
+        else: y1 = m
+    for k_, ps in c:                                                 # dời mọi điểm trùng góc dưới (đầu nhát cắt = cuối nét mép thân)
+        for q in ps:
+            if abs(q[0] - lo_[0]) < 1e-6 and abs(q[1] - lo_[1]) < 1e-6: q[1] = y1
+    cs = GD.parse(d); cs[0] = c
+    return GD.fmt(cs), round(gap(y1), 1)
+
 def work(args):
     c, w, d = args
     t = time.time()
@@ -76,6 +116,9 @@ def main():
         if (c, 'Regular') not in R or (c, 'Bold') not in R: bad.append((c, 'lỗi co')); continue
         fr, xr, _ = R[(c, 'Regular')]; fb, xb, _ = R[(c, 'Bold')]
         fr, xr, fb, xb = ungap(c, fr, 'Regular'), ungap(c, xr, 'Regular'), ungap(c, fb, 'Bold'), ungap(c, xb, 'Bold')
+        if c == '4':
+            fr, gr = four_cut(fr, O['4-Regular']); fb, gb = four_cut(fb, O['4-Bold']); xr, _ = four_cut(xr, O['4-Regular']); xb, _ = four_cut(xb, O['4-Bold'])
+            print('C8 khe nhát cắt 4 – râu R / B:', gr, gb)
         if GD.horn_compat(fr, fb): N[f'{c}-Regular'], N[f'{c}-Bold'] = fr, fb
         elif GD.horn_compat(xr, xb): N[f'{c}-Regular'], N[f'{c}-Bold'] = xr, xb; bad.append((c, 'bỏ fair (R/B lệch)'))
         else: bad.append((c, 'R/B lệch'))
