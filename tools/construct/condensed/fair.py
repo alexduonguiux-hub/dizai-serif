@@ -69,6 +69,8 @@ def fair_run(c,run,st,tol=5.0,slide=25.0):
     r=minimize(cost,v0,method='Powell',options={'maxiter':6000,'xtol':1e-3,'ftol':1e-9})
     if r.fun>cost(v0): return 0.0
     B=build(r.x)
+    pts=np.vstack([_bz(S,np.linspace(0,1,100)) for S in B])
+    if float(KT.query(pts)[0].max())>tol*1.6: return 0.0        # lệch hình quá → giữ bản chưa làm đều
     for q,j in enumerate(run):
         c[j]=('C',[list(map(float,x)) for x in B[q][1:]])
     # cập nhật nút trong (điểm cuối đoạn trước = đầu đoạn sau) đã nằm trong B

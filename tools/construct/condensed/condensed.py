@@ -46,6 +46,28 @@ def main():
             if n % 40 == 0: print(f'  {n}/{len(jobs)}', flush=True)
     N = {}
     bad = []
+    def ungap(c, d, w):
+        """các phần rời (contour ngoài + lòng) xếp theo x, giao nhau theo y: khe ≥ K × khe Golden (‰ ™ %…)"""
+        def groups(dd):
+            cs = GD.parse(dd); P = GD.polys(cs); G = []
+            bb = [(min(p[0] for p in pl), max(p[0] for p in pl), min(p[1] for p in pl), max(p[1] for p in pl)) for pl in P]
+            for i, b in enumerate(bb):
+                host = [j for j, b2 in enumerate(bb) if j != i and b2[0] <= b[0] and b2[1] >= b[1] and b2[2] <= b[2] and b2[3] >= b[3]]
+                G.append(host[0] if host else i)
+            return cs, bb, G
+        cso, bbo, Go = groups(O[f'{c}-{w}']); csn, bbn, Gn = groups(d)
+        roots = sorted({g for g in Go}, key=lambda i: bbo[i][0])
+        if len(roots) < 2 or Go != Gn: return d
+        shift = {}; acc = 0.0
+        for a, b in zip(roots, roots[1:]):
+            yo = min(bbo[a][3], bbo[b][3]) - max(bbo[a][2], bbo[b][2]); gap0 = bbo[b][0] - bbo[a][1]
+            if yo > 0 and gap0 > 0:
+                need = K * gap0 - (bbn[b][0] + acc - (bbn[a][1] + shift.get(a, 0.0)))
+                if need > 0: acc += need
+            shift[b] = acc
+        if acc <= 0: return d
+        out = [[[k, [[p[0] + shift.get(Gn[i], 0.0), p[1]] for p in ps]] for k, ps in c_] for i, c_ in enumerate(csn)]
+        return GD.fmt(out)
     for c in chars:
         if c in KEEP:
             for w in ('Regular', 'Bold'): N[f'{c}-{w}'] = O[f'{c}-{w}']
@@ -53,6 +75,7 @@ def main():
         if c in lower or c == 'ß': continue
         if (c, 'Regular') not in R or (c, 'Bold') not in R: bad.append((c, 'lỗi co')); continue
         fr, xr, _ = R[(c, 'Regular')]; fb, xb, _ = R[(c, 'Bold')]
+        fr, xr, fb, xb = ungap(c, fr, 'Regular'), ungap(c, xr, 'Regular'), ungap(c, fb, 'Bold'), ungap(c, xb, 'Bold')
         if GD.horn_compat(fr, fb): N[f'{c}-Regular'], N[f'{c}-Bold'] = fr, fb
         elif GD.horn_compat(xr, xb): N[f'{c}-Regular'], N[f'{c}-Bold'] = xr, xb; bad.append((c, 'bỏ fair (R/B lệch)'))
         else: bad.append((c, 'R/B lệch'))
