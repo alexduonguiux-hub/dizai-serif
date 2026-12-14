@@ -26,3 +26,5 @@ Quyết định của designer (14/12):
 | C11 | Sừng Ư (một tấm chung với Ơ; designer 14/12 "dấu Ư bị dính vào thân"): sừng + cạnh thân + chân loe đỉnh thân = Golden, tịnh tiến theo mép phải thân Condensed | khe sừng – thân = Golden |
 | C3c | Chân loe cao (dy > 110 hoặc dx > 55, như chân A) chỉ nhận khi mọc từ nét thẳng; đáy chéo cong số 2, † ‡ co theo nét (designer 14/12 "lỗi số 2") | |
 | C12 | Đoạn thẳng ngắn nối mép thân đứng (đỉnh phẳng số 1, ≤ 40 u nếu nằm ngang, < 25 u nếu không) neo theo phía thân, dài Golden × k; thân đứng không bị kéo nghiêng (designer 14/12 "số 1 lỗi") | |
+| C12b | Khe nách đoạn thẳng – thân đứng (K Bold): góc ≥ 0.6 × góc Golden đã co ngang; nhỏ hơn → đoạn giữ hướng Golden × k, neo phía thân (QA spike K Bold) | |
+| C13 | Đoạn cong có tay nắm thẳng hàng (Golden dùng C làm đoạn thẳng, như thân a trong @) xử lý như đoạn thẳng: thân đứng giữ đứng, tay nắm đặt lại trên dây cung, refit không uốn | |

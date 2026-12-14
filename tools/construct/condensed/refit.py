@@ -86,6 +86,11 @@ def refit_seg(Sg, P0, P3, k, Tg=None, E=None, polys=None):
         r = minimize(cost, st, method='Nelder-Mead', options={'xatol': 1e-4, 'fatol': 1e-7, 'maxiter': 600})
         if best is None or r.fun < best.fun: best = r
     return seg(best.x)
+def _straight(P, tol=0.6):
+    P = np.array(P, float); v = P[3] - P[0]; L = np.linalg.norm(v)
+    if L < 1.0: return False
+    n = np.array([-v[1], v[0]])/L
+    return all(abs(float(np.dot(q - P[0], n))) < tol and -0.5 <= float(np.dot(q - P[0], v))/L/L <= 1.5 for q in P[1:3])
 def refit(dg, dc, k, passes=2):
     cg = GD.parse(dg); cc = GD.parse(dc)
     cc = [[[kk, [list(p) for p in ps]] for kk, ps in b] for b in cc]
@@ -96,6 +101,8 @@ def refit(dg, dc, k, passes=2):
             for si, ((ka, pa), (kb, pb)) in enumerate(zip(a, b)):
                 if ka == 'M': sg, sc_ = pa[0], pb[0]; continue
                 if not pa: continue
+                if ka == 'C' and _straight([sg] + pa):                              # C13 đoạn cong thẳng hàng = đoạn thẳng (cond đã đặt tay nắm)
+                    sg, sc_ = pa[-1], pb[-1]; continue
                 if ka == 'C':
                     Sg = np.array([sg] + pa, float); P0 = np.array(sc_, float); P3 = np.array(pb[-1], float)
                     dxg = Sg[3][0] - Sg[0][0]; kx = k

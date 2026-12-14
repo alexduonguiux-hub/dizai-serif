@@ -65,6 +65,18 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
         orig={i:[list(p) for p in segs[i][1]] for i in idx}
         prevA={}
         for n_,i in enumerate(idx): prevA[i]=orig[idx[n_-1]][-1]
+        def _st(P):
+            P=np.array(P,float); v=P[3]-P[0]; L=np.linalg.norm(v)
+            if L<1.0: return None
+            nn=np.array([-v[1],v[0]])/L
+            if all(abs(float(np.dot(q-P[0],nn)))<0.6 for q in P[1:3]): return [float(np.dot(q-P[0],v))/L/L for q in P[1:3]]
+            return None
+        STR={}                                             # C13: đoạn C thẳng hàng (tay nắm trên dây cung) xử lý như đoạn L
+        for i in idx:
+            if segs[i][0]=='C':
+                r_=_st([prevA[i]]+orig[i])
+                if r_ is not None: STR[i]=r_
+        isL=lambda i: segs[i][0]=='L' or i in STR
         newA={}
         for n_,i in enumerate(idx):
             j=idx[(n_+1)%len(idx)]
@@ -87,7 +99,7 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
             else: X=ps_+[(a+b)/2,0]
             newA[i]=X
         for n_,i in enumerate(idx):                           # nét dọc (L) vẫn dọc: hai đầu dời cùng một lượng (của chính nét đó)
-            if segs[i][0]=='L' and abs(orig[i][-1][0]-prevA[i][0])<0.5 and abs(orig[i][-1][1]-prevA[i][1])>1:
+            if isL(i) and abs(orig[i][-1][0]-prevA[i][0])<0.5 and abs(orig[i][-1][1]-prevA[i][1])>1:
                 ip=idx[n_-1]; av=val(geo[i][0],geo[i][1],geo[i][3]); mx=k*orig[i][-1][0]+av
                 newA[i]=np.array([mx,newA[i][1]]); newA[ip]=np.array([mx,newA[ip][1]])
         # C2b: lượng dời ngang Δ = x' − k·x chỉ xác định ở nét đứng / chéo; neo nằm giữa hai nét ngang (hoặc đỉnh cung tiếp tuyến ngang)
@@ -128,6 +140,11 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
                 newA[idx[n_-1]]=newA[i]-np.array([k*(p[0]-P0[0]),p[1]-P0[1]])                 # C2c': neo phía thân đứng (đỉnh phẳng số 1)
             elif 1e-6<np.linalg.norm(p-P0)<25 and abs(p[0]-P0[0])>0.5:
                 newA[i]=newA[idx[n_-1]]+np.array([k*(p[0]-P0[0]),p[1]-P0[1]])
+            elif vert_next and abs(p[0]-P0[0])>0.5 and abs(p[1]-P0[1])>1:             # C12b khe nách đoạn thẳng – thân đứng không bít
+                ag=lambda a,b: math.degrees(math.acos(max(-1.0,min(1.0,float(np.dot(a,b)/np.linalg.norm(a)/np.linalg.norm(b))))))
+                gK=ag(np.array([k*(P0[0]-p[0]),P0[1]-p[1]]),np.array([0.0,pj[1]-p[1]]))
+                nw=ag(newA[idx[n_-1]]-newA[i],np.array([0.0,pj[1]-p[1]]))
+                if gK<60 and nw<0.6*gK: newA[idx[n_-1]]=newA[i]-np.array([k*(p[0]-P0[0]),p[1]-P0[1]])
         for n_,i in enumerate(idx):                       # C2d: nét ngang thẳng không teo / đảo chiều: dài ≥ 0.5·k·Golden (đáy bụng R)
             if segs[i][0]!='L': continue
             ia=idx[n_-1]; P0=np.array(prevA[i],float); p=np.array(orig[i][-1],float); dx0=p[0]-P0[0]
@@ -167,7 +184,9 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
                 N0,N1,F0=FX[i]
                 if np.linalg.norm(X-N1)<1e-6: X=N0
                 else: X0=N0
-            if k_=='C':
+            if k_=='C' and i in STR:
+                r1,r2=STR[i]; ps[0]=list(X0+(X-X0)*r1); ps[1]=list(X0+(X-X0)*r2)
+            elif k_=='C':
                 kk=1.0 if i in flare else k
                 h1=np.array(orig[i][0],float); h2=np.array(orig[i][1],float); p=np.array(orig[i][2],float)
                 ps[0]=list(X0+[kk*(h1[0]-P0[0]),h1[1]-P0[1]]); ps[1]=list(X+[kk*(h2[0]-p[0]),h2[1]-p[1]])
