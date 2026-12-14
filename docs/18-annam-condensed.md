@@ -1,0 +1,23 @@
+# AnNam Condensed — chữ hoa (rule book C1–C9)
+
+Dựng từ AnNam Golden (bản đã build). Font chỉ hoa: gõ chữ thường ra chữ hoa. 4 weight (Regular, Medium, SemiBold, Bold) + variable, dựng từ hai master Regular / Bold.
+
+Quyết định của designer (14/12):
+- Độ hẹp: **70 %**, co đều mọi chữ (kể cả chữ / số tròn).
+- Nét dày mỏng **giống Golden**: độ dày đo vuông góc của mọi nét (thân, nét mảnh, thanh, nét chéo, bụng) bằng Golden.
+- Bụng cong: **oval mềm, độ cong đều**, không có cảm giác bị bóp.
+- K: hai nét xéo **dày bằng nhau**.
+- Chân loe: **giữ nguyên cỡ Golden**.
+- QA kỹ: gãy nét, khấc, hỏng chân chữ…
+
+| Luật | Nội dung | Số đo |
+|---|---|---|
+| C1 | Co ngang toàn glyph quanh gốc x | × 0.70 |
+| C2 | Giữ độ dày vuông góc từng đoạn nét: mép dời ngang δ = T·(1/sinθ′ − k/sinθ)/2 về phía ra khỏi mực (θ, θ′ góc mép–trục ngang trước / sau co); chỗ nối = giao hai mép đã dời (chỉ trượt vào trong mép, không kéo dài đỉnh / mũi); bù lặp tới khi lệch ≤ 1 u | T = Golden |
+| C3 | Chân loe, móc tay loe: dời nguyên khối theo mép thân (không co) | = Golden |
+| C4 | Bụng cong (O C G D Q S P R B U J 0 2 3 5 6 8 9 & …): dựng lại đường viền, điểm neo ở cực trị, độ cong biến thiên đều (như G110 / G114), giữ độ dày | lệch hình ≤ 4 u |
+| C5 | K: tay trên dày bằng chân dưới | T tay = T chân |
+| C6 | Dấu tiếng Việt: co theo chữ, giữ độ dày dấu Golden | |
+| C7 | Spacing / kerning tính lại (spacing.py), chữ thường trỏ về chữ hoa | |
+| C8 | QA: gãy 0.3–12°, gợn, đoạn siêu ngắn, khấc, chân loe so Golden, độ dày từng đoạn so Golden (≤ 6 %), tương thích R / B | 0 lỗi |
+| C9 | Medium / SemiBold nội suy từ Regular / Bold | 1/3, 2/3 |
