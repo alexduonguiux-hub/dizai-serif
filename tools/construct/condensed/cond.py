@@ -88,6 +88,26 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
             if segs[i][0]=='L' and abs(orig[i][-1][0]-prevA[i][0])<0.5 and abs(orig[i][-1][1]-prevA[i][1])>1:
                 ip=idx[n_-1]; av=val(geo[i][0],geo[i][1],geo[i][3]); mx=k*orig[i][-1][0]+av
                 newA[i]=np.array([mx,newA[i][1]]); newA[ip]=np.array([mx,newA[ip][1]])
+        # C2b: lượng dời ngang Δ = x' − k·x chỉ xác định ở nét đứng / chéo; neo nằm giữa hai nét ngang (hoặc đỉnh cung tiếp tuyến ngang)
+        # nhận Δ nội suy theo độ dài viền từ hai neo xác định gần nhất → nét ngang được mang theo thân, không đảo chiều / gãy
+        nI=len(idx)
+        und=[abs(geo[i][2][1])<0.15 and abs(geo[idx[(n_+1)%nI]][1][1])<0.15 for n_,i in enumerate(idx)]
+        if any(und) and not all(und):
+            P_=[np.array(orig[i][-1],float) for i in idx]
+            cum=[0.0]
+            for m in range(1,nI): cum.append(cum[-1]+np.linalg.norm(P_[m]-P_[m-1]))
+            per=cum[-1]+np.linalg.norm(P_[0]-P_[-1])
+            D=[newA[i][0]-k*P_[m][0] for m,i in enumerate(idx)]
+            dm=[m for m in range(nI) if not und[m]]
+            for m in range(nI):
+                if not und[m]: continue
+                pv=max([q for q in dm if q<m],default=None); nx_=min([q for q in dm if q>m],default=None)
+                if pv is None: pv=dm[-1]
+                if nx_ is None: nx_=dm[0]
+                sp=(cum[m]-cum[pv])%per; sn=(cum[nx_]-cum[m])%per
+                w=sp/(sp+sn) if sp+sn>1e-9 else 0.5
+                dd=D[pv]*(1-w)+D[nx_]*w
+                newA[idx[m]]=np.array([k*P_[m][0]+dd,newA[idx[m]][1]])
         flare=set()                                        # C3: chân loe giữ nguyên cỡ Golden (dời theo mép thân)
         if keep_flare:
             for n_,i in enumerate(idx):

@@ -6,7 +6,7 @@ C5 K tay trên dày bằng chân · C6 dấu co theo chữ, giữ độ dày · 
 import os, sys, json, time
 from multiprocessing import Pool
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, os.path.join(H, '..'), os.path.join(H, '..', 'golden')]
-import golden as GD, cond, fair
+import golden as GD, cond, fair, refit
 ROOT = os.path.join(H, '..', '..', '..')
 SRC = os.path.join(ROOT, 'out', 'golden'); OUT = os.environ.get('DIZAI_OUT') or os.path.join(ROOT, 'out', 'condensed')
 K = 0.70
@@ -25,7 +25,7 @@ def work(args):
     t = time.time()
     try:
         x = cond.condense(d, K, glyph=c)
-        f, dev = fair.fair(x)
+        f = cond.g1_restore(d, refit.refit(d, x, K)); dev = 0.0      # C4: nhịp cong Golden + độ dày (thay bước làm đều cũ)
         return c, w, f, x, dev, time.time() - t, None
     except Exception as e:                                           # lỗi → báo, giữ bản chưa fair nếu có
         return c, w, None, None, 0, time.time() - t, repr(e)
