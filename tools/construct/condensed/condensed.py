@@ -60,6 +60,21 @@ def four_cut(d, dg):
     cs = GD.parse(d); cs[0] = c
     return GD.fmt(cs), round(gap(y1), 1)
 
+def ring_keep(d, dg):
+    """C6b: vòng dấu nhỏ khép kín (khuyên Å å ̊) không co — giữ tròn như Golden, đặt vào tâm mới (lòng không bít)"""
+    cg = GD.parse(dg); cc = GD.parse(d)
+    if len(cg) != len(cc): return d
+    Pg = GD.polys(cg); Pc = GD.polys(cc)
+    bb = lambda pl: (min(p[0] for p in pl), max(p[0] for p in pl), min(p[1] for p in pl), max(p[1] for p in pl))
+    Bg = [bb(pl) for pl in Pg]; Bc = [bb(pl) for pl in Pc]
+    for i, b in enumerate(Bg):
+        holes = [j for j, b2 in enumerate(Bg) if j != i and b[0] < b2[0] and b2[1] < b[1] and b[2] < b2[2] and b2[3] < b[3]]
+        if not holes or b[1] - b[0] > 200 or b[3] - b[2] > 200 or not (b[2] > 450 or b[3] < 0): continue
+        dx = (Bc[i][0] + Bc[i][1]) / 2 - (b[0] + b[1]) / 2; dy = (Bc[i][2] + Bc[i][3]) / 2 - (b[2] + b[3]) / 2
+        for j in [i] + holes:
+            cc[j] = [[k, [[p[0] + dx, p[1] + dy] for p in ps]] for k, ps in cg[j]]
+    return GD.fmt(cc)
+
 def _sig(d):
     return [[k for k, ps in c] for c in GD.parse(d)]
 
@@ -119,6 +134,7 @@ def main():
         if (c, 'Regular') not in R or (c, 'Bold') not in R: bad.append((c, 'lỗi co')); continue
         fr, xr, _ = R[(c, 'Regular')]; fb, xb, _ = R[(c, 'Bold')]
         fr, xr, fb, xb = ungap(c, fr, 'Regular'), ungap(c, xr, 'Regular'), ungap(c, fb, 'Bold'), ungap(c, xb, 'Bold')
+        fr, xr = ring_keep(fr, O[f'{c}-Regular']), ring_keep(xr, O[f'{c}-Regular']); fb, xb = ring_keep(fb, O[f'{c}-Bold']), ring_keep(xb, O[f'{c}-Bold'])
         if c == '4':
             fr, gr = four_cut(fr, O['4-Regular']); fb, gb = four_cut(fb, O['4-Bold']); xr, _ = four_cut(xr, O['4-Regular']); xb, _ = four_cut(xb, O['4-Bold'])
             print('C8 khe nhát cắt 4 – râu R / B:', gr, gb)
