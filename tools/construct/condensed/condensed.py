@@ -60,6 +60,9 @@ def four_cut(d, dg):
     cs = GD.parse(d); cs[0] = c
     return GD.fmt(cs), round(gap(y1), 1)
 
+def _sig(d):
+    return [[k for k, ps in c] for c in GD.parse(d)]
+
 def work(args):
     c, w, d = args
     t = time.time()
@@ -133,6 +136,9 @@ def main():
     for c in {k.rsplit('-', 1)[0] for k in N}:
         for w, t in GD.TW.items():
             N[f'{c}-{w}'] = GD.lerp_d(N[f'{c}-Regular'], N[f'{c}-Bold'], t)
+            src = lower.get(c, c)                                      # nút trơn ở Golden cùng weight phải trơn ở bản nội suy (Ỡ Medium)
+            if c not in KEEP and c != 'ß' and f'{src}-{w}' in O and _sig(O[f'{src}-{w}']) == _sig(N[f'{c}-{w}']):
+                N[f'{c}-{w}'] = cond.g1_restore(O[f'{src}-{w}'], N[f'{c}-{w}'])
     os.makedirs(OUT, exist_ok=True)
     json.dump(N, open(os.path.join(OUT, 'outlines.json'), 'w'), ensure_ascii=False)
     devs = sorted(((v[2], c, w) for (c, w), v in R.items()), reverse=True)[:8]

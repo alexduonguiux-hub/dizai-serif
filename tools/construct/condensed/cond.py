@@ -109,6 +109,11 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
                 w=sp/(sp+sn) if sp+sn>1e-9 else 0.5
                 dd=D[pv]*(1-w)+D[nx_]*w
                 newA[idx[m]]=np.array([k*P_[m][0]+dd,newA[idx[m]][1]])
+        for n_,i in enumerate(idx):                       # C2c: đoạn thẳng ngắn (< 25 u) giữ hướng Golden co ngang (chân móc Ư)
+            if segs[i][0]!='L': continue
+            P0=np.array(prevA[i],float); p=np.array(orig[i][-1],float)
+            if 1e-6<np.linalg.norm(p-P0)<25 and abs(p[0]-P0[0])>0.5:
+                newA[i]=newA[idx[n_-1]]+np.array([k*(p[0]-P0[0]),p[1]-P0[1]])
         flare=set()                                        # C3: chân loe giữ nguyên cỡ Golden (dời theo mép thân)
         if keep_flare:
             for n_,i in enumerate(idx):
