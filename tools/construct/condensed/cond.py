@@ -13,7 +13,7 @@ def _ray(E,p,v,maxd=400):
     ok=(np.abs(den)>1e-9)&(t>0.8)&(s>=0)&(s<=1)
     return float(t[ok].min()) if ok.any() else None
 CAP=700
-FLARE_UP=0.0                                       # C3b (designer 14/12 "vị trí bắt đầu chân loe cao lên")
+FLARE_UP=40.0                                      # C3b (designer 14/12 "vị trí bắt đầu chân loe cao lên")
 DBG=False
 def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, segMid=None, add=None):
     """co ngang × k, giữ độ dày VUÔNG GÓC của từng nét: mỗi đoạn đo T (tia pháp tuyến vào mực, trung vị 3 điểm);
