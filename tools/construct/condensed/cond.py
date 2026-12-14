@@ -109,11 +109,28 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
                 w=sp/(sp+sn) if sp+sn>1e-9 else 0.5
                 dd=D[pv]*(1-w)+D[nx_]*w
                 newA[idx[m]]=np.array([k*P_[m][0]+dd,newA[idx[m]][1]])
+            for m in range(nI):                            # neo trên nét ngang thẳng nối neo xác định: theo neo đó, độ dài Golden × k
+                if not und[m]: continue
+                i=idx[m]; inext=idx[(m+1)%nI]
+                hz=lambda a,b: abs(a[1]-b[1])<1.0 and abs(a[0]-b[0])>1.0
+                if segs[i][0]=='L' and not und[m-1] and hz(P_[m-1],P_[m]):
+                    newA[i]=np.array([newA[idx[m-1]][0]+k*(P_[m][0]-P_[m-1][0]),newA[i][1]])
+                elif segs[inext][0]=='L' and not und[(m+1)%nI] and hz(P_[m],P_[(m+1)%nI]):
+                    newA[i]=np.array([newA[inext][0]-k*(P_[(m+1)%nI][0]-P_[m][0]),newA[i][1]])
         for n_,i in enumerate(idx):                       # C2c: đoạn thẳng ngắn (< 25 u) giữ hướng Golden co ngang (chân móc Ư)
             if segs[i][0]!='L': continue
             P0=np.array(prevA[i],float); p=np.array(orig[i][-1],float)
             if 1e-6<np.linalg.norm(p-P0)<25 and abs(p[0]-P0[0])>0.5:
                 newA[i]=newA[idx[n_-1]]+np.array([k*(p[0]-P0[0]),p[1]-P0[1]])
+        for n_,i in enumerate(idx):                       # C2d: nét ngang thẳng không teo / đảo chiều: dài ≥ 0.5·k·Golden (đáy bụng R)
+            if segs[i][0]!='L': continue
+            ia=idx[n_-1]; P0=np.array(prevA[i],float); p=np.array(orig[i][-1],float); dx0=p[0]-P0[0]
+            if abs(p[1]-P0[1])>1.0 or abs(dx0)<5: continue
+            ln=(newA[i][0]-newA[ia][0])*np.sign(dx0); mn=0.5*k*abs(dx0)
+            if ln>=mn: continue
+            tA=geo[ia][1]                                   # nét trước điểm đầu: đứng → giữ điểm đầu, dời điểm cuối
+            if abs(tA[1])>0.9: newA[i]=np.array([newA[ia][0]+np.sign(dx0)*mn,newA[i][1]])
+            else: newA[ia]=np.array([newA[i][0]-np.sign(dx0)*mn,newA[ia][1]])
         flare=set()                                        # C3: chân loe giữ nguyên cỡ Golden (dời theo mép thân)
         if keep_flare:
             for n_,i in enumerate(idx):

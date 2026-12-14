@@ -69,7 +69,7 @@ def ring_keep(d, dg):
     Bg = [bb(pl) for pl in Pg]; Bc = [bb(pl) for pl in Pc]
     for i, b in enumerate(Bg):
         holes = [j for j, b2 in enumerate(Bg) if j != i and b[0] < b2[0] and b2[1] < b[1] and b[2] < b2[2] and b2[3] < b[3]]
-        if not holes or b[1] - b[0] > 200 or b[3] - b[2] > 200 or not (b[2] > 450 or b[3] < 0): continue
+        if not holes or b[1] - b[0] > 260 or b[3] - b[2] > 260 or not (b[2] > 450 or b[3] < 0): continue
         dx = (Bc[i][0] + Bc[i][1]) / 2 - (b[0] + b[1]) / 2; dy = (Bc[i][2] + Bc[i][3]) / 2 - (b[2] + b[3]) / 2
         for j in [i] + holes:
             cc[j] = [[k, [[p[0] + dx, p[1] + dy] for p in ps]] for k, ps in cg[j]]
