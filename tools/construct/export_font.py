@@ -29,6 +29,8 @@ VENDOR = 'DZAI'                                # Đìzai Studio (4 ký tự theo
 #          # designer 06/11 "Đổi tên Font thành AnNam" (trước: Dizai Serif / DizaiSerif)
 VERSION = (0, 935)
 ITALIC_ANGLE = 10.0
+NO_ITALIC = bool(os.environ.get('DIZAI_NO_ITALIC'))   # AnNam Condensed: chỉ Roman (4 weight + variable)
+ALLCAPS = bool(os.environ.get('DIZAI_ALLCAPS'))       # AnNam Condensed: chữ thường = chữ hoa → dùng class kerning của chữ hoa
 WGHT = {'Regular': 400, 'Medium': 500, 'SemiBold': 600, 'Bold': 700}
 
 OUTI = os.environ.get('DIZAI_OUTI') or os.path.join(ROOT, 'out', 'construct_italic')            # Italic I2 (italic.py): thiết kế italic đứng, nghiêng khi xuất
@@ -452,7 +454,7 @@ def calt():
     calt (bật sẵn ở Word / Figma / trình duyệt) tự đổi dấu → .case theo NGỮ CẢNH chữ hoa: sau chữ hoa / số (NỘI: 10:30 NAM»),
     trước chữ hoa / số («VIỆT -A), giữa hai cụm hoa cách khoảng trắng (HÀ NỘI — ĐÀ NẴNG); dấu ngay sau dấu đã nâng nâng theo (NAM:»)."""
     cs = [c for c in CASE_CENTER + CASE_COLON + CASE_TOP if c in SP['Regular']]
-    uc = [gname(c) for c in CHARS if not 0xE000 <= ord(c) <= 0xF8FF and (c.isupper() or c.isdigit())]
+    uc = [gname(c) for c in CHARS if not 0xE000 <= ord(c) <= 0xF8FF and (c.isupper() or c.isdigit() or (ALLCAPS and c.islower()))]
     base = ' '.join(gname(c) for c in cs); cased = ' '.join(gname(c) + '.case' for c in cs)
     return ('\n@CASE_UC = [' + ' '.join(uc) + '];\n@CASE_B = [' + base + '];\n@CASE_C = [' + cased + '];\n'
             '@CASE_L = [@CASE_UC @CASE_C];\n\nfeature calt {\n'
@@ -476,11 +478,17 @@ def features():
             + '\nfeature case {\n' + '\n'.join(f'    sub {gname(c)} by {gname(c)}.case;' for c in CASE_CENTER + CASE_COLON + CASE_TOP
                                                  if c in SP['Regular']) + '\n} case;\n')
 
+def _ucmap(c):
+    if not ALLCAPS: return c
+    u = c.upper()
+    return u if len(u) == 1 and u in SP['Regular'] else c
+
 def kerning_data():
     rc = {}; lc = {}
     for c in CHARS:
         if c in (' ', '\xa0') or SPc.kind(c) == 'mark': continue
-        rc.setdefault(SPc.rclass(c), []).append(gname(c)); lc.setdefault(SPc.lclass(c), []).append(gname(c))
+        cc = _ucmap(c)
+        rc.setdefault(SPc.rclass(cc), []).append(gname(c)); lc.setdefault(SPc.lclass(cc), []).append(gname(c))
     rn = {k: 'public.kern1.R%03d' % i for i, k in enumerate(sorted(rc))}; ln = {k: 'public.kern2.L%03d' % i for i, k in enumerate(sorted(lc))}
     groups = {rn[k]: v for k, v in rc.items()}; groups.update({ln[k]: v for k, v in lc.items()})
     ks = {}
@@ -499,7 +507,7 @@ def kerning_data():
             a, b = key[0], key[2:]
             if a not in SP[w] or b not in SP[w]: continue
             v = K['exc'].get(key)
-            if v is None: v = K['class'].get(f'{SPc.rclass(a)}|{SPc.lclass(b)}', 0)
+            if v is None: v = K['class'].get(f'{SPc.rclass(_ucmap(a))}|{SPc.lclass(_ucmap(b))}', 0)
             ks[w][(gname(a), gname(b))] = v
     return groups, ks
 
@@ -519,7 +527,7 @@ def main():
     print('đảo chiều contour:', sum(len(v) for v in FL.values()), 'contour ở', len(FL), 'glyph')
     groups, ks = kerning_data()
     print('kerning: nhóm', len(groups), '· cặp R / B', len(ks['Regular']), len(ks['Bold']))
-    for ang, tag in ((0, ''), (ITALIC_ANGLE, '-Italic')):
+    for ang, tag in ((0, ''),) + (() if NO_ITALIC else ((ITALIC_ANGLE, '-Italic'),)):
         print('nguồn', tag or '-Roman', use('Italic' if tag else 'Roman'))
         FL = {}
         for c in CHARS:
@@ -619,7 +627,7 @@ def combined(VF):
 def compile_fonts():
     VF = os.path.join(FONTS, 'variable')
     for d in ('variable', 'otf', 'ttf', 'woff2'): shutil.rmtree(os.path.join(FONTS, d), ignore_errors=True)
-    for tag in ('', '-Italic'):
+    for tag in ('',) + (() if NO_ITALIC else ('-Italic',)):
         dsp = os.path.join(BUILD, f'{PS}{tag}.designspace')
         subprocess.run(['fontmake', '-m', dsp, '-o', 'variable', '--output-dir', VF, '--flatten-components'], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -642,7 +650,7 @@ def compile_fonts():
                                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # file gộp Roman + Italic (designer 06/11 "italic không kết hợp trong variable luôn được hả"): trục wght 400–700 + slnt 0 … −10°
     # — Italic = Roman nghiêng 10° nên nghiêng là một trục liên tục, 4 master (R / B × đứng / nghiêng) cùng cấu trúc
-    combined(VF)
+    if not NO_ITALIC: combined(VF)
     from fontTools.ttLib import TTFont
     for fmt in ('otf', 'ttf'):                                         # tên file = tên PostScript (DizaiSerif-SemiBoldItalic.otf)
         for f_ in os.listdir(os.path.join(FONTS, fmt)):
