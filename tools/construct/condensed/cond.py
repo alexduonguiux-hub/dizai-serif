@@ -13,6 +13,7 @@ def _ray(E,p,v,maxd=400):
     ok=(np.abs(den)>1e-9)&(t>0.8)&(s>=0)&(s<=1)
     return float(t[ok].min()) if ok.any() else None
 CAP=700
+FLARE_DX=60.0; FLARE_DY=170.0                     # C3 nhận diện chân loe (C nối đường kẻ, |dx|, |dy|)
 FLARE_UP=40.0                                      # C3b (designer 14/12 "vị trí bắt đầu chân loe cao lên")
 DBG=False
 def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, segMid=None, add=None):
@@ -137,7 +138,7 @@ def condense1(d, k, gain=4.0, Tmax=260, corr=None, segTs=None, keep_flare=True, 
                 if segs[i][0]!='C': continue
                 P0=np.array(prevA[i],float); p=np.array(orig[i][-1],float); dx,dy=p-P0
                 onl=lambda q: abs(q[1])<1.5 or abs(q[1]-CAP)<1.5
-                if abs(dx)<=55 and 12<=abs(dy)<=110 and onl(p)!=onl(P0):
+                if abs(dx)<=FLARE_DX and 12<=abs(dy)<=FLARE_DY and onl(p)!=onl(P0):
                     flare.add(i); ip=idx[n_-1]
                     if onl(p): newA[i]=newA[ip]+(p-P0)
                     else: newA[ip]=newA[i]+(P0-p)
