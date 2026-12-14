@@ -92,6 +92,145 @@ def horn_keep(ga, na):
         out.append(oc)
     return GD.fmt(out)
 
+BAR_OF = {'$': 'S', '¢': 'c'}                                    # C14 chữ gốc + thanh dọc (Golden: $ = S ∪ thanh, ¢ = c ∪ thanh)
+def _cub(P, t):
+    import numpy as np
+    P = np.array(P, float); return (1-t)**3*P[0] + 3*(1-t)**2*t*P[1] + 3*(1-t)*t*t*P[2] + t**3*P[3]
+def _split(P, t0, t1):
+    """đoạn con [t0, t1] của Bézier bậc ba P (4 điểm)"""
+    import numpy as np
+    P = np.array(P, float)
+    def dc(Q, t):
+        a = Q[:3] + t*(Q[1:] - Q[:3]); b = a[:2] + t*(a[1:] - a[:2]); c = b[0] + t*(b[1] - b[0])
+        return np.array([Q[0], a[0], b[0], c]), np.array([c, b[1], a[2], Q[3]])
+    _, R = dc(P, t0)
+    if t1 >= 1 - 1e-9: return R
+    L, _ = dc(R, (t1 - t0)/(1 - t0) if t0 < 1 - 1e-9 else 0.0)
+    return L
+def _segs(cs):
+    out = []
+    for ci, c in enumerate(cs):
+        st = None
+        for i, (k, ps) in enumerate(c):
+            if k == 'M': st = ps[0]; continue
+            if not ps: continue
+            P = [st] + ps if k == 'C' else [st, st, ps[0], ps[0]]
+            out.append((ci, i, k, P)); st = ps[-1]
+    return out
+def bar_union(ga, gb, nb, _sh=None):
+    """C14: chữ ghép = chữ gốc ∪ thanh dọc. Đoạn của chữ ghép Golden là đoạn con của chữ gốc (cắt bởi mép thanh) hoặc mép thanh:
+    dựng lại trên chữ gốc Condensed, mép thanh = mép Golden dời theo tâm chữ gốc (bề dày thanh = Golden). Giữ cấu trúc nút Golden."""
+    import numpy as np
+    GA, GB, NB = GD.parse(ga), GD.parse(gb), GD.parse(nb)
+    if len(GB) != len(NB) or any([k for k, _ in a] != [k for k, _ in b] for a, b in zip(GB, NB)): return None
+    SB, SN = _segs(GB), _segs(NB)
+    allx = lambda cs: [p[0] for c in cs for k, ps in c for p in ps]
+    gbx = (min(allx(GB)) + max(allx(GB)))/2; nbx = (min(allx(NB)) + max(allx(NB)))/2
+    def onbase(p):
+        best = None
+        for si, (_, _, k, P) in enumerate(SB):
+            ts = np.linspace(0, 1, 401); Q = np.array([_cub(P, t) for t in ts]); d = np.hypot(Q[:, 0] - p[0], Q[:, 1] - p[1])
+            j = int(d.argmin())
+            if d[j] < 8.0 and (best is None or d[j] < best[2]): best = (si, ts[j], d[j])
+        return best
+    # mép thanh Golden: x của các đoạn L đứng không nằm trên chữ gốc
+    ex = set()
+    for c in GA:
+        st = None
+        for k, ps in c:
+            if k == 'M': st = ps[0]; continue
+            if k == 'L' and abs(ps[0][0] - st[0]) < 0.3 and abs(ps[0][1] - st[1]) > 1 and onbase([(st[0] + ps[0][0])/2, (st[1] + ps[0][1])/2]) is None:
+                ex.add(round(st[0], 1))
+            if ps: st = ps[-1]
+    if len(ex) != 2: return None
+    def edge(p):
+        for e in ex:
+            if abs(p[0] - e) < 0.5: return e
+        return None
+    # dời thanh: mặc định theo tâm chữ gốc; kẹp để mỗi mép cắt đúng các đoạn chữ gốc như Golden (giữ cấu trúc nút)
+    lo, hi = -1e9, 1e9
+    for c in GA:
+        st = None
+        for k, ps in c:
+            if k == 'M': st = ps[0]; continue
+            if not ps: continue
+            p_ = ps[-1]; mid = _cub([st] + ps, 0.5) if k == 'C' else [(st[0] + p_[0])/2, (st[1] + p_[1])/2]
+            ob = onbase(mid)
+            if ob is not None:
+                QN = np.array([_cub(SN[ob[0]][3], u) for u in np.linspace(0, 1, 201)])
+                for q in (st, p_):
+                    e = edge(q)
+                    if e is not None:
+                        lo = max(lo, QN[:, 0].min() - e + 1.0); hi = min(hi, QN[:, 0].max() - e - 1.0)
+            st = p_
+    s0 = nbx - gbx
+    if lo > hi:
+        if os.environ.get('BAR_DBG'): print('bar_union lo>hi', lo, hi, s0)
+        return None
+    if _sh is None:                                                   # khe hai bên thanh cân nhau (tỉ lệ so với Golden), trong khoảng cho phép
+        def holes(d):
+            P_ = GD.polys(GD.parse(d)); return [max(q[0] for q in p) - min(q[0] for q in p) for p in P_[1:]]
+        hg = holes(ga); best = None
+        for t in np.arange(max(lo, s0 - 30), min(hi, s0 + 30) + 0.01, 1.0):
+            d = bar_union(ga, gb, nb, float(t))
+            if d is None: continue
+            hn = holes(d)
+            if len(hn) != len(hg): continue
+            sc = min(a/b for a, b in zip(hn, hg)) if hg else 0.0
+            sc -= 0.002*abs(t - s0)
+            if best is None or sc > best[0]: best = (sc, d)
+        return best[1] if best else bar_union(ga, gb, nb, float(min(max(s0, lo), hi)))
+    sh = _sh
+    newx = {e: e + sh for e in ex}
+    out = []
+    for c in GA:
+        segs_ = [(k, ps) for k, ps in c]
+        # vị trí mới từng nút
+        st = None; nodes = []
+        for k, ps in segs_:
+            if k == 'M': st = ps[0]; nodes.append(None); continue
+            if not ps: nodes.append(None); continue
+            nodes.append(ps[-1]); st = ps[-1]
+        res = []; st = None; stn = None
+        for k, ps in segs_:
+            if k == 'M': st = ps[0]; continue
+            if not ps: res.append(['Z', []]); continue
+            p = ps[-1]; mid = _cub([st] + ps, 0.5) if k == 'C' else [(st[0] + p[0])/2, (st[1] + p[1])/2]
+            ob = onbase(mid)
+            if ob is None:                                            # mép thanh (L đứng) hoặc mẩu thanh thò ra
+                e = edge(st); e2 = edge(p)
+                if k != 'L' or e is None or e2 is None: return None
+                res.append(['L', None, ('bar', newx[e2], p[1], newx[e], st[1])]); st = p; continue
+            si, tm, _ = ob; P = SB[si][3]; PN = np.array(SN[si][3], float)
+            ts = np.linspace(0, 1, 2001); Q = np.array([_cub(P, t) for t in ts])
+            t0 = float(ts[np.hypot(Q[:, 0] - st[0], Q[:, 1] - st[1]).argmin()]); t1 = float(ts[np.hypot(Q[:, 0] - p[0], Q[:, 1] - p[1]).argmin()])
+            def tnew(t, q):
+                e = edge(q)
+                if e is None or min(abs(t), abs(1 - t)) < 1e-6: return t
+                X = newx[e]; QN = np.array([_cub(PN, u) for u in ts]); cand = np.where(np.diff(np.sign(QN[:, 0] - X)))[0]
+                if not len(cand): return None
+                j = min(cand, key=lambda j: abs(ts[j] - t)); a, b = ts[j], ts[j + 1]
+                for _ in range(40):
+                    m = (a + b)/2
+                    if (_cub(PN, a)[0] - X)*(_cub(PN, m)[0] - X) <= 0: b = m
+                    else: a = m
+                return (a + b)/2
+            n0, n1 = tnew(t0, st), tnew(t1, p)
+            if n0 is None or n1 is None: return None
+            if n0 <= n1: S_ = _split(PN, n0, n1)
+            else: S_ = _split(PN, n1, n0)[::-1]
+            res.append([k, [list(x) for x in (S_[1:] if k == 'C' else S_[3:])], list(S_[0])]); st = p
+        segs2 = [r for r in res if r[0] != 'Z']; n = len(segs2)
+        for i, r in enumerate(segs2):                                 # mép thanh: điểm cuối = điểm đầu đoạn con kế (giao điểm mới)
+            if r[1] is None:
+                _, x2, y2, x1, y1 = r[2]; nx = segs2[(i + 1) % n]
+                r[1] = [list(nx[2])] if nx[1] is not None and len(nx) > 2 and isinstance(nx[2], list) else [[x2, y2]]
+        m0 = c[0][1][0]; em = edge(m0)                               # điểm M là góc thanh (contour khép ngầm) → giữ góc đó
+        mp = [newx[em], m0[1]] if em is not None and onbase(m0) is None else list(segs2[-1][1][-1])
+        cs_out = [['M', [mp]]] + [[r[0], r[1]] for r in segs2] + [['Z', []]]
+        out.append(cs_out)
+    return GD.fmt(out)
+
 FOUR_K = K                                                         # C8 khe nhát cắt thân 4 – râu ≥ K × khe Golden
 def _bz(P, t):
     import numpy as np
