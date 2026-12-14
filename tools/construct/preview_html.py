@@ -11,6 +11,7 @@ PVO = os.environ.get("PV_OUT") or os.path.join(ROOT, "out", "construct")
 PVOI = os.environ.get("PV_OUTI") or os.path.join(ROOT, "out", "construct_italic")
 PVF = os.environ.get("PV_FONTS") or os.path.join(ROOT, "fonts")
 PVPS, PVNAME = os.environ.get("PV_PS", "AnNamSerif"), os.environ.get("PV_NAME", "AnNam Serif")
+PVNOIT = os.environ.get("PV_NOITALIC", "0") == "1"
 PVHTML = os.environ.get("PV_HTML", "dizai-serif.html"); PVXH = float(os.environ.get("PV_XH", 495.0)); PVGD = os.environ.get("PV_GUIDES", "1") == "1"
 outl = json.load(open(os.path.join(PVO, "outlines.json")))
 ref = json.load(open(os.path.join(HERE, "ref_glyphs.json")))
@@ -77,7 +78,7 @@ def _skew(d):
         mx, my = nums[i], nums[i + 1]; x, y = float(mx.group()), float(my.group())
         out.append(d[last:mx.start()]); out.append(f"{x + (y - _YC)*_T:.1f}"); out.append(d[mx.end():my.start()]); out.append(my.group()); last = my.end()
     out.append(d[last:]); return "".join(out)
-for w in ("Regular", "Medium", "SemiBold", "Bold"):
+for w in (() if PVNOIT else ("Regular", "Medium", "SemiBold", "Bold")):
     wi = "Italic" if w == "Regular" else f"{w} Italic"; L = []
     for e in data["weights"][w]:
         k = f"{e['c']}-{w}"; d = short(outl_i.get(k, outl[k])); p = _skew(d)
@@ -119,6 +120,13 @@ for fam, fn in (("AnNam VF", f"{PVPS}[wght].ttf"), ("AnNam VF Italic", f"{PVPS}-
     FF.append('@font-face { font-family: "%s"; src: url(data:font/woff2;base64,%s) format("woff2"); font-weight: 400 700; font-display: block; }'
               % (fam, base64.b64encode(b.getvalue()).decode()))
 html = html.replace("/*FONTS*/", "\n".join(FF))
+if os.environ.get("PV_VER"): html = html.replace('<span class="ver">v0.7 ·', '<span class="ver">v%s ·' % os.environ["PV_VER"])
+if PVNOIT:   # bản không italic (AnNam Condensed): bỏ chữ / nút Italic, slnt, x-Height khỏi trang
+    import re as _re
+    html = html.replace(" · Italic → Bold Italic", "").replace(" — 4 weight Roman và 4 weight Italic — ", " — 4 weight — ")
+    html = html.replace('<button id="vfi" aria-pressed="false">Italic</button>', '<button id="vfi" aria-pressed="false" hidden>Italic</button>')
+    html = html.replace('<label class="chk" id="vfnl">', '<label class="chk" id="vfnl" style="display:none">')
+    html = _re.sub(r'<p class="note">Có file gộp AnNam Golden.*?</p>', '<p class="note">File font thật: <code>fonts/condensed/variable/AnNamSerif[wght].ttf</code> (trục wght 400–700), có kerning và ghép dấu NFD. Không có italic.</p>', html, flags=_re.S)
 if PVNAME != "AnNam Serif": html = html.replace("AnNam Serif", PVNAME).replace("AnNamSerif", PVPS)
 os.makedirs(os.path.join(ROOT, "docs", "preview"), exist_ok=True)
 out = os.path.join(ROOT, "docs", "preview", PVHTML)
